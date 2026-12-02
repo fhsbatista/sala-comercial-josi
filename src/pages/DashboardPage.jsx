@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { fetchAppConfig, fetchProperties, updatePropertyAvaliacao } from '../api/properties.js'
 import Filters from '../components/Filters.jsx'
@@ -25,7 +25,7 @@ import {
   persistSavedFiltersState,
   presetMatchesCurrent,
 } from '../utils/savedFilters.js'
-import { clearMapReturnState, loadMapReturnState } from '../utils/mapSession.js'
+import { clearMapReturnState, loadMapReturnState, restorePageScroll } from '../utils/mapSession.js'
 
 function parseInitialViewMode() {
   const params = new URLSearchParams(window.location.search)
@@ -37,9 +37,15 @@ function parseInitialViewMode() {
 
 export default function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const mapReturnOnMount = useRef(loadMapReturnState())
+  const pendingScrollRef = useRef({
+    scrollY: mapReturnOnMount.current?.scrollY,
+    anchorY: mapReturnOnMount.current?.anchorY,
+  })
+  const cancelScrollRestoreRef = useRef(null)
   const [properties, setProperties] = useState([])
   const [appConfig, setAppConfig] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !mapReturnOnMount.current)
   const [error, setError] = useState(null)
   const [savedState, setSavedState] = useState(() => loadSavedFiltersState())
   const [filtros, setFiltros] = useState(() => {
@@ -69,9 +75,9 @@ export default function DashboardPage() {
     const pending = loadMapReturnState()
     return pending?.propertyId ?? null
   })
-
   const loadData = useCallback(async () => {
-    setLoading(true)
+    const softReturn = mapReturnOnMount.current != null
+    if (!softReturn) setLoading(true)
     setError(null)
     try {
       const [props, config] = await Promise.all([
@@ -84,7 +90,21 @@ export default function DashboardPage() {
       setError(err.message || 'Erro ao carregar dados')
     } finally {
       setLoading(false)
+      if (pendingScrollRef.current.scrollY != null || pendingScrollRef.current.anchorY != null) {
+        cancelScrollRestoreRef.current?.()
+        cancelScrollRestoreRef.current = restorePageScroll(pendingScrollRef.current)
+      }
+      mapReturnOnMount.current = null
     }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (pendingScrollRef.current.scrollY == null && pendingScrollRef.current.anchorY == null) {
+      return undefined
+    }
+    cancelScrollRestoreRef.current?.()
+    cancelScrollRestoreRef.current = restorePageScroll(pendingScrollRef.current)
+    return () => cancelScrollRestoreRef.current?.()
   }, [])
 
   useEffect(() => {
@@ -113,12 +133,17 @@ export default function DashboardPage() {
     if (focusPropertyIdFromUrl != null) {
       setViewMode('mapa')
       setMapFocusPropertyId(focusPropertyIdFromUrl)
+      const pending = loadMapReturnState()
+      if (pending?.propertyId === focusPropertyIdFromUrl) {
+        pendingScrollRef.current = { scrollY: pending.scrollY, anchorY: pending.anchorY }
+      }
       return
     }
     const pending = loadMapReturnState()
     if (!pending) return
     setViewMode('mapa')
     setMapFocusPropertyId(pending.propertyId)
+    pendingScrollRef.current = { scrollY: pending.scrollY, anchorY: pending.anchorY }
     setSearchParams(
       { view: 'mapa', focus: String(pending.propertyId) },
       { replace: true },
@@ -129,11 +154,14 @@ export default function DashboardPage() {
     if (focusPropertyIdFromUrl != null) {
       setViewMode('mapa')
       setMapFocusPropertyId(focusPropertyIdFromUrl)
+      const pending = loadMapReturnState()
+      if (pending?.propertyId === focusPropertyIdFromUrl) {
+        pendingScrollRef.current = { scrollY: pending.scrollY, anchorY: pending.anchorY }
+      }
     }
   }, [focusPropertyIdFromUrl])
 
   const handleMapFocusRestored = useCallback(() => {
-    clearMapReturnState()
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -144,6 +172,12 @@ export default function DashboardPage() {
       { replace: true },
     )
   }, [setSearchParams])
+
+  const handleFocusedPopupOpen = useCallback(() => {
+    cancelScrollRestoreRef.current?.()
+    cancelScrollRestoreRef.current = restorePageScroll(pendingScrollRef.current)
+    clearMapReturnState()
+  }, [])
 
   const activePreset = useMemo(
     () => savedState.presets.find((p) => p.id === savedState.activePresetId) ?? null,
@@ -413,6 +447,7 @@ export default function DashboardPage() {
               }}
               focusPropertyId={mapFocusPropertyId}
               onFocusRestored={handleMapFocusRestored}
+              onFocusedPopupOpen={handleFocusedPopupOpen}
             />
           )}
         </section>

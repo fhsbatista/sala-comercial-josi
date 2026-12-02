@@ -122,7 +122,7 @@ export default function PropertyDetailsPage() {
             <Link
               to={`/?view=mapa&focus=${property.id}`}
               className="details-page__back"
-              onClick={() => saveMapReturnState({ propertyId: property.id })}
+              onClick={() => saveMapReturnState({ propertyId: property.id, preserveScroll: true })}
             >
               ← Voltar para imóveis
             </Link>

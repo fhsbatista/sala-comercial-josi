@@ -70,7 +70,7 @@ function avaliacaoAltPrefix(avaliacao) {
   return ''
 }
 
-function PropertyMarker({ imovel, openPopupInitially = false }) {
+function PropertyMarker({ imovel, openPopupInitially = false, onInitialPopupOpen }) {
   const markerRef = useRef(null)
   const color = getPropertyPinColor(imovel.avaliacao)
   const tooltipText = truncateLabel(imovel.descricao, 40)
@@ -98,9 +98,10 @@ function PropertyMarker({ imovel, openPopupInitially = false }) {
 
     const timer = window.setTimeout(() => {
       marker.openPopup()
+      onInitialPopupOpen?.()
     }, 150)
     return () => window.clearTimeout(timer)
-  }, [openPopupInitially, imovel.id])
+  }, [openPopupInitially, imovel.id, onInitialPopupOpen])
 
   return (
     <Marker
@@ -152,7 +153,7 @@ function PropertyMarker({ imovel, openPopupInitially = false }) {
           <Link
             to={`/imoveis/${imovel.id}`}
             className="btn btn--small btn--secondary results-map-popup__link"
-            onClick={() => saveMapReturnState({ propertyId: imovel.id })}
+            onClick={() => saveMapReturnState({ propertyId: imovel.id, scrollY: window.scrollY })}
           >
             Ver detalhes
           </Link>
@@ -168,6 +169,7 @@ export default function PropertyResultsMap({
   onBackToList,
   focusPropertyId = null,
   onFocusRestored,
+  onFocusedPopupOpen,
 }) {
   const { withCoordinates, withoutCoordinates } = useMemo(
     () => partitionByValidCoordinates(imoveis),
@@ -307,6 +309,11 @@ export default function PropertyResultsMap({
               key={imovel.id}
               imovel={imovel}
               openPopupInitially={focusPropertyId != null && imovel.id === focusPropertyId}
+              onInitialPopupOpen={
+                focusPropertyId != null && imovel.id === focusPropertyId
+                  ? onFocusedPopupOpen
+                  : undefined
+              }
             />
           ))}
         </MapContainer>
