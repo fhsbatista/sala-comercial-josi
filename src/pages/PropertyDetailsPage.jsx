@@ -9,6 +9,7 @@ import {
 import PropertyMap from '../components/PropertyMap.jsx'
 import PhotoCarousel from '../components/PhotoCarousel.jsx'
 import { formatDistanceKm, haversineKm } from '../utils/geo.js'
+import { saveMapReturnState } from '../utils/mapSession.js'
 import {
   formatAluguel,
   formatArea,
@@ -104,7 +105,7 @@ export default function PropertyDetailsPage() {
       <main className="main">
         <div className="error-state">
           <p>{error || 'Imóvel não encontrado'}</p>
-          <Link to="/" className="btn btn--primary">Voltar para imóveis</Link>
+          <Link to={`/?view=mapa&focus=${id}`} className="btn btn--primary">Voltar para imóveis</Link>
         </div>
       </main>
     )
@@ -118,7 +119,13 @@ export default function PropertyDetailsPage() {
       <section className="page-section details-page">
         <div className="details-page__header">
           <div>
-            <Link to="/" className="details-page__back">← Voltar para imóveis</Link>
+            <Link
+              to={`/?view=mapa&focus=${property.id}`}
+              className="details-page__back"
+              onClick={() => saveMapReturnState({ propertyId: property.id })}
+            >
+              ← Voltar para imóveis
+            </Link>
             <h1>
               {property.avaliacao === 'gostei' && (
                 <span className="avaliacao-icon avaliacao-icon--gostei" title="Gostei" aria-label="Gostei">

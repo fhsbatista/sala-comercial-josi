@@ -4,7 +4,7 @@ const STORAGE_KEY = 'sala-comercial.savedFilters.v1'
 
 /** @typedef {{ id: string, name: string, filtros: typeof DEFAULT_FILTERS, sortBy: string, createdAt: string }} SavedFilterPreset */
 
-/** @typedef {{ presets: SavedFilterPreset[], activePresetId: string|null, lastSession: { filtros: typeof DEFAULT_FILTERS, sortBy: string } }} SavedFiltersState */
+/** @typedef {{ presets: SavedFilterPreset[], activePresetId: string|null, lastSession: { filtros: typeof DEFAULT_FILTERS, sortBy: string, viewMode?: 'lista' | 'mapa' } }} SavedFiltersState */
 
 /** @returns {SavedFiltersState} */
 export function createEmptyState() {
@@ -14,6 +14,7 @@ export function createEmptyState() {
     lastSession: {
       filtros: { ...DEFAULT_FILTERS },
       sortBy: 'distancia_asc',
+      viewMode: 'mapa',
     },
   }
 }
@@ -31,6 +32,7 @@ export function loadSavedFiltersState() {
       lastSession: {
         filtros: { ...DEFAULT_FILTERS, ...parsed.lastSession?.filtros },
         sortBy: parsed.lastSession?.sortBy ?? 'distancia_asc',
+        viewMode: parsed.lastSession?.viewMode === 'lista' ? 'lista' : 'mapa',
       },
     }
   } catch {

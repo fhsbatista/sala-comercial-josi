@@ -58,9 +58,10 @@ export default function PropertyMap({ loadCoordinates, propertyCoordinates, prop
         <Polyline
           positions={line}
           pathOptions={{
-            color: '#64748b',
-            weight: 2,
-            dashArray: '5 7',
+            color: '#1e293b',
+            weight: 2.5,
+            dashArray: '6 8',
+            opacity: 0.9,
             lineCap: 'round',
           }}
         />

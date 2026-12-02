@@ -1359,7 +1359,7 @@ body {
 .property-map__legend-line {
   width: 22px;
   height: 0;
-  border-top: 2px dashed #64748b;
+  border-top: 2.5px dashed #1e293b;
 }
 
 .map-marker-wrap {

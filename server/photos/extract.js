@@ -2,7 +2,7 @@ const OCI_HOST = 'objectstorage.sa-vinhedo-1.oci.customer-oci.com'
 
 /** @param {string} html */
 export function extractPhotoUrlsFromHtml(html) {
-  if (!html || html.includes('Just a moment')) return []
+  if (!html || /just a moment|um momento/i.test(html)) return []
 
   const found = new Set()
 
@@ -78,14 +78,39 @@ async function photoUrlExists(url) {
   }
 }
 
+/** @param {string} url @param {string | null} listingCode */
+function ociUrlMatchesListingCode(url, listingCode) {
+  if (!listingCode) return true
+  const match = url.match(/\/foto_\/\d{4}\/(\d+)\//i)
+  return Boolean(match && match[1] === listingCode)
+}
+
+/** @param {string} url */
+function normalizeGalleryUrl(url) {
+  return url.replace(/\?.*$/, '')
+}
+
+/** @param {string[]} urls */
+function preferFullSizeGallery(urls) {
+  const full = urls.filter((u) => /\/foto_\//i.test(u) && !/\/foto_thumb\//i.test(u))
+  return full.length ? full : urls.filter((u) => !/\/foto_thumb\//i.test(u))
+}
+
 /** @param {string} html @param {string} listingUrl */
 export async function extractAndExpandPhotos(html, listingUrl) {
-  const extracted = extractPhotoUrlsFromHtml(html)
+  const listingCode = extractListingCode(listingUrl)
+  let extracted = extractPhotoUrlsFromHtml(html)
+  if (listingCode) {
+    extracted = extracted.filter((url) => ociUrlMatchesListingCode(url, listingCode))
+  }
+  extracted = preferFullSizeGallery(extracted).map(normalizeGalleryUrl)
+  extracted = [...new Set(extracted)]
+
   const expanded = new Set()
 
   for (const url of extracted) {
     const sequence = await expandSequentialGallery(url)
-    for (const item of sequence) expanded.add(item)
+    for (const item of sequence) expanded.add(normalizeGalleryUrl(item))
   }
 
   return [...expanded]

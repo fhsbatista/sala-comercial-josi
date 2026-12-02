@@ -1,4 +1,5 @@
-const DEFAULT_UA = 'Mozilla/5.0 (compatible; sala-comercial-josi/1.0)'
+const DEFAULT_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
 /** @param {string} url @param {number} [retries] */
 export async function fetchListingHtml(url, retries = 3) {
@@ -17,7 +18,7 @@ export async function fetchListingHtml(url, retries = 3) {
 
       const buf = await res.arrayBuffer()
       const html = new TextDecoder('latin1').decode(buf)
-      if (html.includes('Just a moment')) throw new Error('Cloudflare challenge')
+      if (/just a moment|um momento/i.test(html)) throw new Error('Cloudflare challenge')
       return html
     } catch (err) {
       lastError = err

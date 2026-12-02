@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { fetchAppConfig, fetchProperties, updatePropertyAvaliacao } from '../api/properties.js'
 import Filters from '../components/Filters.jsx'
 import SavedFiltersBar from '../components/SavedFiltersBar.jsx'
@@ -24,8 +25,18 @@ import {
   persistSavedFiltersState,
   presetMatchesCurrent,
 } from '../utils/savedFilters.js'
+import { clearMapReturnState, loadMapReturnState } from '../utils/mapSession.js'
+
+function parseInitialViewMode() {
+  const params = new URLSearchParams(window.location.search)
+  if (params.get('view') === 'lista') return 'lista'
+  if (params.get('view') === 'mapa' || params.get('focus')) return 'mapa'
+  const stored = loadSavedFiltersState()
+  return stored.lastSession.viewMode ?? 'mapa'
+}
 
 export default function DashboardPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const [properties, setProperties] = useState([])
   const [appConfig, setAppConfig] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -41,9 +52,23 @@ export default function DashboardPage() {
     const active = stored.presets.find((p) => p.id === stored.activePresetId)
     return active ? active.sortBy : stored.lastSession.sortBy
   })
-  const [viewMode, setViewMode] = useState('lista')
+  const [viewMode, setViewMode] = useState(parseInitialViewMode)
   const [updatingAvaliacaoId, setUpdatingAvaliacaoId] = useState(null)
   const filtersHydrated = useRef(false)
+  const mapReturnHydrated = useRef(false)
+
+  const focusPropertyIdFromUrl = useMemo(() => {
+    const fromUrl = searchParams.get('focus')
+    if (!fromUrl) return null
+    const id = Number(fromUrl)
+    return Number.isFinite(id) ? id : null
+  }, [searchParams])
+
+  const [mapFocusPropertyId, setMapFocusPropertyId] = useState(() => {
+    if (focusPropertyIdFromUrl != null) return focusPropertyIdFromUrl
+    const pending = loadMapReturnState()
+    return pending?.propertyId ?? null
+  })
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -75,12 +100,50 @@ export default function DashboardPage() {
     setSavedState((prev) => {
       const next = {
         ...prev,
-        lastSession: { filtros: { ...filtros }, sortBy },
+        lastSession: { filtros: { ...filtros }, sortBy, viewMode },
       }
       persistSavedFiltersState(next)
       return next
     })
-  }, [filtros, sortBy])
+  }, [filtros, sortBy, viewMode])
+
+  useEffect(() => {
+    if (mapReturnHydrated.current) return
+    mapReturnHydrated.current = true
+    if (focusPropertyIdFromUrl != null) {
+      setViewMode('mapa')
+      setMapFocusPropertyId(focusPropertyIdFromUrl)
+      return
+    }
+    const pending = loadMapReturnState()
+    if (!pending) return
+    setViewMode('mapa')
+    setMapFocusPropertyId(pending.propertyId)
+    setSearchParams(
+      { view: 'mapa', focus: String(pending.propertyId) },
+      { replace: true },
+    )
+  }, [focusPropertyIdFromUrl, searchParams, setSearchParams])
+
+  useEffect(() => {
+    if (focusPropertyIdFromUrl != null) {
+      setViewMode('mapa')
+      setMapFocusPropertyId(focusPropertyIdFromUrl)
+    }
+  }, [focusPropertyIdFromUrl])
+
+  const handleMapFocusRestored = useCallback(() => {
+    clearMapReturnState()
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('focus')
+        next.delete('view')
+        return next
+      },
+      { replace: true },
+    )
+  }, [setSearchParams])
 
   const activePreset = useMemo(
     () => savedState.presets.find((p) => p.id === savedState.activePresetId) ?? null,
@@ -293,7 +356,10 @@ export default function DashboardPage() {
                   viewMode === 'lista' ? ' segmented-control__option--active' : ''
                 }`}
                 aria-pressed={viewMode === 'lista'}
-                onClick={() => setViewMode('lista')}
+                onClick={() => {
+                  setViewMode('lista')
+                  setMapFocusPropertyId(null)
+                }}
               >
                 Lista
               </button>
@@ -341,7 +407,12 @@ export default function DashboardPage() {
             <PropertyResultsMap
               imoveis={filtered}
               loadCoordinates={appConfig?.loadCoordinates ?? null}
-              onBackToList={() => setViewMode('lista')}
+              onBackToList={() => {
+                setViewMode('lista')
+                setMapFocusPropertyId(null)
+              }}
+              focusPropertyId={mapFocusPropertyId}
+              onFocusRestored={handleMapFocusRestored}
             />
           )}
         </section>

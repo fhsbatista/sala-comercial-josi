@@ -4,11 +4,14 @@ import { extractAndExpandPhotos, expandSequentialGallery } from './extract.js'
 import { replacePropertyPhotos } from './repository.js'
 
 /** @param {{ id: number, url: string, descricao?: string }} property */
-export async function syncPhotosForProperty(property, { seedUrls = [] } = {}) {
+export async function syncPhotosForProperty(
+  property,
+  { seedUrls = [], fetchHtml = fetchListingHtml } = {},
+) {
   let photoUrls = []
 
   try {
-    const html = await fetchListingHtml(property.url)
+    const html = await fetchHtml(property.url)
     photoUrls = await extractAndExpandPhotos(html, property.url)
   } catch {
     photoUrls = []
