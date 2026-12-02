@@ -14,6 +14,7 @@ import {
 import { isValidCoordinate, partitionByValidCoordinates } from '../utils/mapCoordinates.js'
 import { formatAluguel, formatArea, formatDistancia } from '../utils/imoveis.js'
 import PhotoCarousel from './PhotoCarousel.jsx'
+import { panMapToCenterPopup } from '../utils/mapPopupCenter.js'
 
 const DEFAULT_LOAD_ZOOM = 14
 const FOCUS_PROPERTY_ZOOM = 15
@@ -98,10 +99,15 @@ function PropertyMarker({ imovel, openPopupInitially = false, onInitialPopupOpen
 
     const timer = window.setTimeout(() => {
       marker.openPopup()
+      panMapToCenterPopup(marker)
       onInitialPopupOpen?.()
     }, 150)
     return () => window.clearTimeout(timer)
   }, [openPopupInitially, imovel.id, onInitialPopupOpen])
+
+  const handlePopupOpen = () => {
+    panMapToCenterPopup(markerRef.current)
+  }
 
   return (
     <Marker
@@ -110,11 +116,20 @@ function PropertyMarker({ imovel, openPopupInitially = false, onInitialPopupOpen
       icon={createPinIcon(color, { avaliacao: imovel.avaliacao })}
       alt={`${avaliacaoAltPrefix(imovel.avaliacao)}${imovel.descricao}`}
       title={imovel.descricao}
+      eventHandlers={{
+        popupopen: handlePopupOpen,
+      }}
     >
       <Tooltip direction="top" offset={[0, -36]} opacity={0.95}>
         {`${avaliacaoPrefix(imovel.avaliacao)}${tooltipText}`}
       </Tooltip>
-      <Popup key={imovel.id} className="results-map-popup" minWidth={240} maxWidth={320}>
+      <Popup
+        key={imovel.id}
+        className="results-map-popup"
+        minWidth={240}
+        maxWidth={320}
+        autoPan={false}
+      >
         <div className="results-map-popup__content">
           <PhotoCarousel key={imovel.id} fotos={imovel.fotos} alt={imovel.descricao} />
           <strong className="results-map-popup__title">
