@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { saveMapReturnState } from '../utils/mapSession.js'
 import { MapContainer, TileLayer, Marker, Popup, Tooltip, Polyline, useMap } from 'react-leaflet'
+import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
   createPinIcon,
@@ -14,37 +15,58 @@ import {
 import { isValidCoordinate, partitionByValidCoordinates } from '../utils/mapCoordinates.js'
 import { formatAluguel, formatArea, formatDistancia } from '../utils/imoveis.js'
 import PhotoCarousel from './PhotoCarousel.jsx'
-import { frameMapForPropertyPopup } from '../utils/mapPopupCenter.js'
 
 const DEFAULT_LOAD_ZOOM = 14
 const FOCUS_PROPERTY_ZOOM = 15
 const MAP_LINE_COLOR = '#1e293b'
 
-function CenterOnLoad({ loadCoordinates, enabled }) {
+function FitResultsBounds({ loadCoordinates, imoveis, enabled }) {
   const map = useMap()
-  const centeredRef = useRef(false)
 
   useEffect(() => {
-    if (!enabled || centeredRef.current || !isValidCoordinate(loadCoordinates)) return
-    map.setView(
-      [loadCoordinates.lat, loadCoordinates.lng],
-      DEFAULT_LOAD_ZOOM,
-      { animate: false },
-    )
-    centeredRef.current = true
-  }, [map, loadCoordinates, enabled])
+    if (!enabled) return
+
+    const points = imoveis.map((imovel) => [
+      imovel.coordenadas.lat,
+      imovel.coordenadas.lng,
+    ])
+
+    const hasLoad = isValidCoordinate(loadCoordinates)
+    if (hasLoad) {
+      points.push([loadCoordinates.lat, loadCoordinates.lng])
+    }
+
+    if (points.length === 0) return
+
+    if (points.length === 1) {
+      map.setView(points[0], hasLoad && imoveis.length === 0 ? DEFAULT_LOAD_ZOOM : 14)
+      return
+    }
+
+    map.fitBounds(L.latLngBounds(points), { padding: [56, 56] })
+  }, [map, loadCoordinates, imoveis, enabled])
 
   return null
 }
 
-function FocusPropertyOnMap({ focusPropertyId, onRestored }) {
+function FocusPropertyOnMap({ focusPropertyId, imoveis, onRestored }) {
+  const map = useMap()
   const restoredRef = useRef(false)
 
   useEffect(() => {
     if (!focusPropertyId || restoredRef.current) return
+
+    const imovel = imoveis.find((item) => item.id === focusPropertyId)
+    if (!imovel?.coordenadas) return
+
+    map.setView(
+      [imovel.coordenadas.lat, imovel.coordenadas.lng],
+      FOCUS_PROPERTY_ZOOM,
+      { animate: false },
+    )
     restoredRef.current = true
     onRestored?.()
-  }, [focusPropertyId, onRestored])
+  }, [map, focusPropertyId, imoveis, onRestored])
 
   return null
 }
@@ -61,12 +83,7 @@ function avaliacaoAltPrefix(avaliacao) {
   return ''
 }
 
-function PropertyMarker({
-  imovel,
-  loadCoordinates,
-  openPopupInitially = false,
-  onInitialPopupOpen,
-}) {
+function PropertyMarker({ imovel, openPopupInitially = false, onInitialPopupOpen }) {
   const markerRef = useRef(null)
   const color = getPropertyPinColor(imovel.avaliacao)
   const tooltipText = truncateLabel(imovel.descricao, 40)
@@ -99,10 +116,6 @@ function PropertyMarker({
     return () => window.clearTimeout(timer)
   }, [openPopupInitially, imovel.id, onInitialPopupOpen])
 
-  const handlePopupOpen = () => {
-    frameMapForPropertyPopup(markerRef.current, loadCoordinates)
-  }
-
   return (
     <Marker
       ref={markerRef}
@@ -110,20 +123,11 @@ function PropertyMarker({
       icon={createPinIcon(color, { avaliacao: imovel.avaliacao })}
       alt={`${avaliacaoAltPrefix(imovel.avaliacao)}${imovel.descricao}`}
       title={imovel.descricao}
-      eventHandlers={{
-        popupopen: handlePopupOpen,
-      }}
     >
       <Tooltip direction="top" offset={[0, -36]} opacity={0.95}>
         {`${avaliacaoPrefix(imovel.avaliacao)}${tooltipText}`}
       </Tooltip>
-      <Popup
-        key={imovel.id}
-        className="results-map-popup"
-        minWidth={240}
-        maxWidth={320}
-        autoPan={false}
-      >
+      <Popup key={imovel.id} className="results-map-popup" minWidth={240} maxWidth={320}>
         <div className="results-map-popup__content">
           <PhotoCarousel key={imovel.id} fotos={imovel.fotos} alt={imovel.descricao} />
           <strong className="results-map-popup__title">
@@ -188,6 +192,7 @@ export default function PropertyResultsMap({
   const hasLoad = isValidCoordinate(loadCoordinates)
   const mapCount = withCoordinates.length
   const missingCount = withoutCoordinates.length
+  const fitAllResults = focusPropertyId == null
 
   const focusedImovel = useMemo(() => {
     if (!focusPropertyId) return null
@@ -198,9 +203,6 @@ export default function PropertyResultsMap({
     hasLoad && focusedImovel?.coordenadas != null
 
   const mapCenter = useMemo(() => {
-    if (focusedImovel?.coordenadas) {
-      return [focusedImovel.coordenadas.lat, focusedImovel.coordenadas.lng]
-    }
     if (hasLoad) {
       return [loadCoordinates.lat, loadCoordinates.lng]
     }
@@ -209,7 +211,7 @@ export default function PropertyResultsMap({
       return [first.lat, first.lng]
     }
     return [-20.811, -49.375]
-  }, [hasLoad, loadCoordinates, withCoordinates, focusedImovel])
+  }, [hasLoad, loadCoordinates, withCoordinates])
 
   if (imoveis.length > 0 && mapCount === 0) {
     return (
@@ -265,7 +267,7 @@ export default function PropertyResultsMap({
       <div className="results-map__canvas-wrap">
         <MapContainer
           center={mapCenter}
-          zoom={focusPropertyId ? FOCUS_PROPERTY_ZOOM : DEFAULT_LOAD_ZOOM}
+          zoom={DEFAULT_LOAD_ZOOM}
           scrollWheelZoom
           className="results-map__canvas"
         >
@@ -273,11 +275,18 @@ export default function PropertyResultsMap({
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
+          <FitResultsBounds
+            loadCoordinates={loadCoordinates}
+            imoveis={withCoordinates}
+            enabled={fitAllResults}
+          />
           {focusPropertyId ? (
-            <FocusPropertyOnMap focusPropertyId={focusPropertyId} onRestored={onFocusRestored} />
-          ) : (
-            <CenterOnLoad loadCoordinates={loadCoordinates} enabled={hasLoad} />
-          )}
+            <FocusPropertyOnMap
+              focusPropertyId={focusPropertyId}
+              imoveis={withCoordinates}
+              onRestored={onFocusRestored}
+            />
+          ) : null}
           {showFocusLine && (
             <Polyline
               positions={[
@@ -312,7 +321,6 @@ export default function PropertyResultsMap({
             <PropertyMarker
               key={imovel.id}
               imovel={imovel}
-              loadCoordinates={loadCoordinates}
               openPopupInitially={focusPropertyId != null && imovel.id === focusPropertyId}
               onInitialPopupOpen={
                 focusPropertyId != null && imovel.id === focusPropertyId
