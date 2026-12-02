@@ -99,7 +99,6 @@ function PropertyMarker({ imovel, openPopupInitially = false, onInitialPopupOpen
 
     const timer = window.setTimeout(() => {
       marker.openPopup()
-      panMapToCenterPopup(marker)
       onInitialPopupOpen?.()
     }, 150)
     return () => window.clearTimeout(timer)
