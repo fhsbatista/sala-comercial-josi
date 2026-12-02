@@ -14,7 +14,7 @@ import {
 import { isValidCoordinate, partitionByValidCoordinates } from '../utils/mapCoordinates.js'
 import { formatAluguel, formatArea, formatDistancia } from '../utils/imoveis.js'
 import PhotoCarousel from './PhotoCarousel.jsx'
-import { panMapToCenterPopup } from '../utils/mapPopupCenter.js'
+import { frameMapForPropertyPopup } from '../utils/mapPopupCenter.js'
 
 const DEFAULT_LOAD_ZOOM = 14
 const FOCUS_PROPERTY_ZOOM = 15
@@ -37,24 +37,14 @@ function CenterOnLoad({ loadCoordinates, enabled }) {
   return null
 }
 
-function FocusPropertyOnMap({ focusPropertyId, imoveis, loadCoordinates, onRestored }) {
-  const map = useMap()
+function FocusPropertyOnMap({ focusPropertyId, onRestored }) {
   const restoredRef = useRef(false)
 
   useEffect(() => {
     if (!focusPropertyId || restoredRef.current) return
-
-    const imovel = imoveis.find((item) => item.id === focusPropertyId)
-    if (!imovel?.coordenadas) return
-
-    map.setView(
-      [imovel.coordenadas.lat, imovel.coordenadas.lng],
-      FOCUS_PROPERTY_ZOOM,
-      { animate: false },
-    )
     restoredRef.current = true
     onRestored?.()
-  }, [map, focusPropertyId, imoveis, onRestored])
+  }, [focusPropertyId, onRestored])
 
   return null
 }
@@ -71,7 +61,12 @@ function avaliacaoAltPrefix(avaliacao) {
   return ''
 }
 
-function PropertyMarker({ imovel, openPopupInitially = false, onInitialPopupOpen }) {
+function PropertyMarker({
+  imovel,
+  loadCoordinates,
+  openPopupInitially = false,
+  onInitialPopupOpen,
+}) {
   const markerRef = useRef(null)
   const color = getPropertyPinColor(imovel.avaliacao)
   const tooltipText = truncateLabel(imovel.descricao, 40)
@@ -105,7 +100,7 @@ function PropertyMarker({ imovel, openPopupInitially = false, onInitialPopupOpen
   }, [openPopupInitially, imovel.id, onInitialPopupOpen])
 
   const handlePopupOpen = () => {
-    panMapToCenterPopup(markerRef.current)
+    frameMapForPropertyPopup(markerRef.current, loadCoordinates)
   }
 
   return (
@@ -279,12 +274,7 @@ export default function PropertyResultsMap({
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           {focusPropertyId ? (
-            <FocusPropertyOnMap
-              focusPropertyId={focusPropertyId}
-              imoveis={withCoordinates}
-              loadCoordinates={loadCoordinates}
-              onRestored={onFocusRestored}
-            />
+            <FocusPropertyOnMap focusPropertyId={focusPropertyId} onRestored={onFocusRestored} />
           ) : (
             <CenterOnLoad loadCoordinates={loadCoordinates} enabled={hasLoad} />
           )}
@@ -322,6 +312,7 @@ export default function PropertyResultsMap({
             <PropertyMarker
               key={imovel.id}
               imovel={imovel}
+              loadCoordinates={loadCoordinates}
               openPopupInitially={focusPropertyId != null && imovel.id === focusPropertyId}
               onInitialPopupOpen={
                 focusPropertyId != null && imovel.id === focusPropertyId
