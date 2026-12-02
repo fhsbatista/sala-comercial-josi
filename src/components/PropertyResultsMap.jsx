@@ -1,8 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { Link } from 'react-router-dom'
-import { saveMapReturnState } from '../utils/mapSession.js'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, Tooltip, Polyline, useMap } from 'react-leaflet'
-import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
   createPinIcon,
@@ -10,63 +7,45 @@ import {
   getPropertyPinColor,
   MAP_MARKER_COLORS,
   MAP_MARKER_LABELS,
+  MAP_PIN_EMPHASIS_SCALE,
+  syncMapMarkerWrapClasses,
   truncateLabel,
 } from '../utils/mapPins.js'
 import { isValidCoordinate, partitionByValidCoordinates } from '../utils/mapCoordinates.js'
-import { formatAluguel, formatArea, formatDistancia } from '../utils/imoveis.js'
-import PhotoCarousel from './PhotoCarousel.jsx'
+import { frameLoadAndProperty } from '../utils/mapLoadPropertyFrame.js'
+import MapPropertySidePanel from './MapPropertySidePanel.jsx'
+import MapSelectionDistanceLabel from './MapSelectionDistanceLabel.jsx'
+import MapResizeOnLayout from './MapResizeOnLayout.jsx'
 
 const DEFAULT_LOAD_ZOOM = 14
-const FOCUS_PROPERTY_ZOOM = 15
-const MAP_LINE_COLOR = '#1e293b'
+const MAP_LINE_COLOR = '#0f172a'
+const MAP_LINE_WEIGHT = 3
 
-function FitResultsBounds({ loadCoordinates, imoveis, enabled }) {
+function CenterOnLoad({ loadCoordinates, enabled }) {
   const map = useMap()
+  const centeredRef = useRef(false)
 
   useEffect(() => {
-    if (!enabled) return
-
-    const points = imoveis.map((imovel) => [
-      imovel.coordenadas.lat,
-      imovel.coordenadas.lng,
-    ])
-
-    const hasLoad = isValidCoordinate(loadCoordinates)
-    if (hasLoad) {
-      points.push([loadCoordinates.lat, loadCoordinates.lng])
-    }
-
-    if (points.length === 0) return
-
-    if (points.length === 1) {
-      map.setView(points[0], hasLoad && imoveis.length === 0 ? DEFAULT_LOAD_ZOOM : 14)
-      return
-    }
-
-    map.fitBounds(L.latLngBounds(points), { padding: [56, 56] })
-  }, [map, loadCoordinates, imoveis, enabled])
+    if (!enabled || centeredRef.current || !isValidCoordinate(loadCoordinates)) return
+    map.setView(
+      [loadCoordinates.lat, loadCoordinates.lng],
+      DEFAULT_LOAD_ZOOM,
+      { animate: false },
+    )
+    centeredRef.current = true
+  }, [map, loadCoordinates, enabled])
 
   return null
 }
 
-function FocusPropertyOnMap({ focusPropertyId, imoveis, onRestored }) {
-  const map = useMap()
+function FocusPropertyOnMap({ focusPropertyId, onRestored }) {
   const restoredRef = useRef(false)
 
   useEffect(() => {
     if (!focusPropertyId || restoredRef.current) return
-
-    const imovel = imoveis.find((item) => item.id === focusPropertyId)
-    if (!imovel?.coordenadas) return
-
-    map.setView(
-      [imovel.coordenadas.lat, imovel.coordenadas.lng],
-      FOCUS_PROPERTY_ZOOM,
-      { animate: false },
-    )
     restoredRef.current = true
     onRestored?.()
-  }, [map, focusPropertyId, imoveis, onRestored])
+  }, [focusPropertyId, onRestored])
 
   return null
 }
@@ -83,10 +62,66 @@ function avaliacaoAltPrefix(avaliacao) {
   return ''
 }
 
-function PropertyMarker({ imovel, openPopupInitially = false, onInitialPopupOpen }) {
+const LOAD_FACILITY_ICON = createPinIconWithLabel(
+  MAP_MARKER_LABELS.load,
+  MAP_MARKER_COLORS.load,
+)
+
+function useMapMarkerFocusAnimation(markerRef, { dimmed, emphasized }) {
+  useEffect(() => {
+    const apply = () => {
+      const wrap = markerRef.current?.getElement()?.querySelector('.map-marker-wrap')
+      syncMapMarkerWrapClasses(wrap, { dimmed, emphasized })
+    }
+
+    apply()
+    const raf = requestAnimationFrame(apply)
+    return () => cancelAnimationFrame(raf)
+  }, [dimmed, emphasized])
+}
+
+function LoadFacilityMarker({ position, emphasized, zIndexOffset, children }) {
   const markerRef = useRef(null)
+  useMapMarkerFocusAnimation(markerRef, { dimmed: false, emphasized })
+
+  return (
+    <Marker
+      ref={markerRef}
+      position={position}
+      icon={LOAD_FACILITY_ICON}
+      zIndexOffset={zIndexOffset}
+      alt="LOAD Facility"
+      title="LOAD Facility"
+    >
+      {children}
+    </Marker>
+  )
+}
+
+function PropertyMarker({
+  imovel,
+  loadCoordinates,
+  dimmed = false,
+  isSelected = false,
+  isActive = false,
+  onBeginFocus,
+  onCommitFocus,
+  onMarkerSelectClose,
+  openSelectionInitially = false,
+  onInitialSelectionOpen,
+}) {
+  const markerRef = useRef(null)
+  const map = useMap()
   const color = getPropertyPinColor(imovel.avaliacao)
   const tooltipText = truncateLabel(imovel.descricao, 40)
+  const defaultPinHeight = 36
+  const emphasizedPinHeight = Math.round(defaultPinHeight * MAP_PIN_EMPHASIS_SCALE)
+  const icon = useMemo(
+    () => createPinIcon(color, { avaliacao: imovel.avaliacao }),
+    [color, imovel.avaliacao],
+  )
+
+  useMapMarkerFocusAnimation(markerRef, { dimmed, emphasized: isSelected })
 
   useEffect(() => {
     const marker = markerRef.current
@@ -104,74 +139,55 @@ function PropertyMarker({ imovel, openPopupInitially = false, onInitialPopupOpen
     }
   }, [])
 
+  const runPropertyFocus = useCallback(() => {
+    const framingGeneration = onBeginFocus?.(imovel.id)
+    void frameLoadAndProperty(map, loadCoordinates, [
+      imovel.coordenadas.lat,
+      imovel.coordenadas.lng,
+    ]).then(() => {
+      if (framingGeneration != null) {
+        onCommitFocus?.(framingGeneration, imovel.id)
+      }
+    })
+  }, [map, loadCoordinates, imovel.coordenadas.lat, imovel.coordenadas.lng, imovel.id, onBeginFocus, onCommitFocus])
+
   useEffect(() => {
-    if (!openPopupInitially) return undefined
-    const marker = markerRef.current
-    if (!marker) return undefined
+    if (!openSelectionInitially) return undefined
 
     const timer = window.setTimeout(() => {
-      marker.openPopup()
-      onInitialPopupOpen?.()
+      runPropertyFocus()
+      onInitialSelectionOpen?.()
     }, 150)
     return () => window.clearTimeout(timer)
-  }, [openPopupInitially, imovel.id, onInitialPopupOpen])
+  }, [openSelectionInitially, imovel.id, onInitialSelectionOpen, runPropertyFocus])
+
+  const handleMarkerClick = () => {
+    if (isActive) {
+      onMarkerSelectClose?.(imovel.id)
+      return
+    }
+    runPropertyFocus()
+  }
 
   return (
     <Marker
       ref={markerRef}
       position={[imovel.coordenadas.lat, imovel.coordenadas.lng]}
-      icon={createPinIcon(color, { avaliacao: imovel.avaliacao })}
+      icon={icon}
+      zIndexOffset={isSelected ? 600 : 0}
       alt={`${avaliacaoAltPrefix(imovel.avaliacao)}${imovel.descricao}`}
       title={imovel.descricao}
+      eventHandlers={{
+        click: handleMarkerClick,
+      }}
     >
-      <Tooltip direction="top" offset={[0, -36]} opacity={0.95}>
+      <Tooltip
+        direction="top"
+        offset={[0, isSelected ? -emphasizedPinHeight : -defaultPinHeight]}
+        opacity={0.95}
+      >
         {`${avaliacaoPrefix(imovel.avaliacao)}${tooltipText}`}
       </Tooltip>
-      <Popup key={imovel.id} className="results-map-popup" minWidth={240} maxWidth={320}>
-        <div className="results-map-popup__content">
-          <PhotoCarousel key={imovel.id} fotos={imovel.fotos} alt={imovel.descricao} />
-          <strong className="results-map-popup__title">
-            {imovel.avaliacao === 'gostei' && (
-              <span className="results-map-popup__avaliacao results-map-popup__avaliacao--gostei" aria-hidden="true">♥ </span>
-            )}
-            {imovel.avaliacao === 'descartado' && (
-              <span className="results-map-popup__avaliacao results-map-popup__avaliacao--descartado" aria-hidden="true">✕ </span>
-            )}
-            {imovel.descricao}
-          </strong>
-          <dl className="results-map-popup__details">
-            <div>
-              <dt>Imobiliária</dt>
-              <dd>{imovel.imobiliaria}</dd>
-            </div>
-            <div>
-              <dt>Bairro</dt>
-              <dd>{imovel.bairro}</dd>
-            </div>
-            <div>
-              <dt>Aluguel</dt>
-              <dd>{formatAluguel(imovel)}</dd>
-            </div>
-            <div>
-              <dt>Área</dt>
-              <dd>{formatArea(imovel)}</dd>
-            </div>
-            {imovel.distanciaKm != null && (
-              <div>
-                <dt>Distância da LOAD</dt>
-                <dd>{formatDistancia(imovel)}</dd>
-              </div>
-            )}
-          </dl>
-          <Link
-            to={`/imoveis/${imovel.id}`}
-            className="btn btn--small btn--secondary results-map-popup__link"
-            onClick={() => saveMapReturnState({ propertyId: imovel.id, scrollY: window.scrollY })}
-          >
-            Ver detalhes
-          </Link>
-        </div>
-      </Popup>
     </Marker>
   )
 }
@@ -192,14 +208,58 @@ export default function PropertyResultsMap({
   const hasLoad = isValidCoordinate(loadCoordinates)
   const mapCount = withCoordinates.length
   const missingCount = withoutCoordinates.length
-  const fitAllResults = focusPropertyId == null
+  const [activePropertyId, setActivePropertyId] = useState(focusPropertyId)
+  const [visualFocusPropertyId, setVisualFocusPropertyId] = useState(null)
+  const framingGenerationRef = useRef(0)
+
+  useEffect(() => {
+    if (focusPropertyId != null) {
+      setActivePropertyId(focusPropertyId)
+      setVisualFocusPropertyId(null)
+    }
+  }, [focusPropertyId])
+
+  const invalidateFocusFraming = useCallback(() => {
+    framingGenerationRef.current += 1
+  }, [])
+
+  const beginFocus = useCallback((propertyId) => {
+    framingGenerationRef.current += 1
+    const generation = framingGenerationRef.current
+    setVisualFocusPropertyId(null)
+    setActivePropertyId(propertyId)
+    return generation
+  }, [])
+
+  const commitFocus = useCallback((generation, propertyId) => {
+    if (generation === framingGenerationRef.current) {
+      setVisualFocusPropertyId(propertyId)
+    }
+  }, [])
+
+  const handleMarkerSelectClose = useCallback(
+    (propertyId) => {
+      setActivePropertyId((active) => {
+        if (active !== propertyId) return active
+        invalidateFocusFraming()
+        setVisualFocusPropertyId(null)
+        return null
+      })
+    },
+    [invalidateFocusFraming],
+  )
+
+  const panelImovel = useMemo(() => {
+    if (activePropertyId == null) return null
+    return withCoordinates.find((item) => item.id === activePropertyId) ?? null
+  }, [activePropertyId, withCoordinates])
 
   const focusedImovel = useMemo(() => {
-    if (!focusPropertyId) return null
-    return withCoordinates.find((item) => item.id === focusPropertyId) ?? null
-  }, [focusPropertyId, withCoordinates])
+    if (visualFocusPropertyId == null) return null
+    return withCoordinates.find((item) => item.id === visualFocusPropertyId) ?? null
+  }, [visualFocusPropertyId, withCoordinates])
 
-  const showFocusLine =
+  const showSelectionLine =
     hasLoad && focusedImovel?.coordenadas != null
 
   const mapCenter = useMemo(() => {
@@ -264,72 +324,85 @@ export default function PropertyResultsMap({
         )}
       </div>
 
-      <div className="results-map__canvas-wrap">
-        <MapContainer
-          center={mapCenter}
-          zoom={DEFAULT_LOAD_ZOOM}
-          scrollWheelZoom
-          className="results-map__canvas"
-        >
+      <div className="results-map__stage">
+        <div className="results-map__canvas-wrap">
+          <MapContainer
+            center={mapCenter}
+            zoom={DEFAULT_LOAD_ZOOM}
+            scrollWheelZoom
+            className="results-map__canvas"
+          >
+          <MapResizeOnLayout layoutKey={panelImovel?.id ?? 'no-panel'} />
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          <FitResultsBounds
-            loadCoordinates={loadCoordinates}
-            imoveis={withCoordinates}
-            enabled={fitAllResults}
-          />
           {focusPropertyId ? (
-            <FocusPropertyOnMap
-              focusPropertyId={focusPropertyId}
-              imoveis={withCoordinates}
-              onRestored={onFocusRestored}
-            />
-          ) : null}
-          {showFocusLine && (
-            <Polyline
-              positions={[
-                [loadCoordinates.lat, loadCoordinates.lng],
-                [focusedImovel.coordenadas.lat, focusedImovel.coordenadas.lng],
-              ]}
-              pathOptions={{
-                color: MAP_LINE_COLOR,
-                weight: 2.5,
-                dashArray: '6 8',
-                lineCap: 'round',
-                opacity: 0.9,
-              }}
-            />
+            <FocusPropertyOnMap focusPropertyId={focusPropertyId} onRestored={onFocusRestored} />
+          ) : (
+            <CenterOnLoad loadCoordinates={loadCoordinates} enabled={hasLoad} />
+          )}
+          {showSelectionLine && (
+            <>
+              <Polyline
+                positions={[
+                  [loadCoordinates.lat, loadCoordinates.lng],
+                  [focusedImovel.coordenadas.lat, focusedImovel.coordenadas.lng],
+                ]}
+                pathOptions={{
+                  color: MAP_LINE_COLOR,
+                  weight: MAP_LINE_WEIGHT,
+                  dashArray: '8 10',
+                  lineCap: 'round',
+                  opacity: 0.95,
+                }}
+              />
+              <MapSelectionDistanceLabel
+                loadCoordinates={loadCoordinates}
+                imovel={focusedImovel}
+              />
+            </>
           )}
           {hasLoad && (
-            <Marker
+            <LoadFacilityMarker
               position={[loadCoordinates.lat, loadCoordinates.lng]}
-              icon={createPinIconWithLabel(MAP_MARKER_LABELS.load, MAP_MARKER_COLORS.load)}
-              zIndexOffset={1000}
-              alt="LOAD Facility"
-              title="LOAD Facility"
+              emphasized={visualFocusPropertyId != null}
+              zIndexOffset={visualFocusPropertyId != null ? 800 : 1000}
             >
               <Popup>
                 <strong>LOAD Facility</strong>
                 <br />
                 Ponto de referência da pesquisa
               </Popup>
-            </Marker>
+            </LoadFacilityMarker>
           )}
           {withCoordinates.map((imovel) => (
             <PropertyMarker
               key={imovel.id}
               imovel={imovel}
-              openPopupInitially={focusPropertyId != null && imovel.id === focusPropertyId}
-              onInitialPopupOpen={
+              loadCoordinates={loadCoordinates}
+              dimmed={visualFocusPropertyId != null && imovel.id !== visualFocusPropertyId}
+              isSelected={visualFocusPropertyId === imovel.id}
+              onBeginFocus={beginFocus}
+              onCommitFocus={commitFocus}
+              isActive={activePropertyId === imovel.id}
+              onMarkerSelectClose={handleMarkerSelectClose}
+              openSelectionInitially={focusPropertyId != null && imovel.id === focusPropertyId}
+              onInitialSelectionOpen={
                 focusPropertyId != null && imovel.id === focusPropertyId
                   ? onFocusedPopupOpen
                   : undefined
               }
             />
           ))}
-        </MapContainer>
+          </MapContainer>
+        </div>
+        {panelImovel && (
+          <MapPropertySidePanel
+            imovel={panelImovel}
+            onClose={() => handleMarkerSelectClose(panelImovel.id)}
+          />
+        )}
       </div>
 
       <div className="results-map__legend" aria-label="Legenda do mapa">

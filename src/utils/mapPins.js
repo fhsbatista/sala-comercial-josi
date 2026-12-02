@@ -11,6 +11,23 @@ export const MAP_MARKER_LABELS = {
   load: 'LOAD Facility',
 }
 
+/** Escala visual (CSS `transform`) quando LOAD ou imóvel está selecionado. */
+export const MAP_PIN_EMPHASIS_SCALE = 1.3
+
+const PIN_WIDTH = 24
+const PIN_HEIGHT = 36
+
+/**
+ * Atualiza classes de foco no DOM do pin (permite transição CSS sem recriar o ícone).
+ * @param {HTMLElement | null | undefined} wrap
+ * @param {{ dimmed?: boolean, emphasized?: boolean }} state
+ */
+export function syncMapMarkerWrapClasses(wrap, { dimmed = false, emphasized = false }) {
+  if (!wrap) return
+  wrap.classList.toggle('map-marker-wrap--dimmed', dimmed)
+  wrap.classList.toggle('map-marker-wrap--emphasized', emphasized)
+}
+
 /** @param {'gostei'|'descartado'|null|undefined} avaliacao */
 export function getPropertyPinColor(avaliacao) {
   if (avaliacao === 'gostei') return MAP_MARKER_COLORS.liked
@@ -40,8 +57,8 @@ export function truncateLabel(text, max = 22) {
  */
 export function createPinIconWithLabel(label, color) {
   const safeLabel = escapeHtml(label)
-  const pinHeight = 36
-  const pinWidth = 24
+  const pinHeight = PIN_HEIGHT
+  const pinWidth = PIN_WIDTH
   const labelHeight = 22
   const gap = 4
   const totalHeight = labelHeight + gap + pinHeight
@@ -89,8 +106,8 @@ function pinCenterMarkup(avaliacao, accentColor) {
  * @param {{ avaliacao?: 'gostei'|'descartado'|null }} [options]
  */
 export function createPinIcon(color, options = {}) {
-  const pinHeight = 36
-  const pinWidth = 24
+  const pinHeight = PIN_HEIGHT
+  const pinWidth = PIN_WIDTH
   const avaliacao = options.avaliacao ?? null
 
   const html = `
