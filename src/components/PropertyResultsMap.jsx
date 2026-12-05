@@ -124,6 +124,10 @@ function PropertyMarker({
   useMapMarkerFocusAnimation(markerRef, { dimmed, emphasized: isSelected })
 
   useEffect(() => {
+    markerRef.current?.setIcon(icon)
+  }, [icon])
+
+  useEffect(() => {
     const marker = markerRef.current
     const element = marker?.getElement()
     if (!element) return undefined
@@ -199,6 +203,8 @@ export default function PropertyResultsMap({
   focusPropertyId = null,
   onFocusRestored,
   onFocusedPopupOpen,
+  onAvaliacaoChange,
+  updatingAvaliacaoId = null,
 }) {
   const { withCoordinates, withoutCoordinates } = useMemo(
     () => partitionByValidCoordinates(imoveis),
@@ -401,6 +407,8 @@ export default function PropertyResultsMap({
           <MapPropertySidePanel
             imovel={panelImovel}
             onClose={() => handleMarkerSelectClose(panelImovel.id)}
+            onAvaliacaoChange={onAvaliacaoChange}
+            updatingAvaliacao={updatingAvaliacaoId === panelImovel.id}
           />
         )}
       </div>

@@ -275,10 +275,21 @@ export default function DashboardPage() {
 
   async function handleAvaliacaoChange(id, avaliacao) {
     setUpdatingAvaliacaoId(id)
+    const previous = properties.find((p) => p.id === id)
+    if (previous) {
+      setProperties((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, avaliacao } : p)),
+      )
+    }
     try {
       const updated = await updatePropertyAvaliacao(id, avaliacao)
       setProperties((prev) => prev.map((p) => (p.id === id ? updated : p)))
     } catch (err) {
+      if (previous) {
+        setProperties((prev) =>
+          prev.map((p) => (p.id === id ? previous : p)),
+        )
+      }
       setError(err.message || 'Erro ao atualizar avaliação')
     } finally {
       setUpdatingAvaliacaoId(null)
@@ -448,6 +459,8 @@ export default function DashboardPage() {
               focusPropertyId={mapFocusPropertyId}
               onFocusRestored={handleMapFocusRestored}
               onFocusedPopupOpen={handleFocusedPopupOpen}
+              onAvaliacaoChange={handleAvaliacaoChange}
+              updatingAvaliacaoId={updatingAvaliacaoId}
             />
           )}
         </section>

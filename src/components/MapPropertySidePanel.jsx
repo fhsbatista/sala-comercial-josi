@@ -2,8 +2,14 @@ import { Link } from 'react-router-dom'
 import { saveMapReturnState } from '../utils/mapSession.js'
 import { formatAluguel, formatArea, formatDistancia } from '../utils/imoveis.js'
 import PhotoCarousel from './PhotoCarousel.jsx'
+import PropertyAvaliacaoActions from './PropertyAvaliacaoActions.jsx'
 
-export default function MapPropertySidePanel({ imovel, onClose }) {
+export default function MapPropertySidePanel({
+  imovel,
+  onClose,
+  onAvaliacaoChange,
+  updatingAvaliacao = false,
+}) {
   return (
     <aside className="results-map-side-panel" aria-label="Detalhes do imóvel selecionado">
       <h2 className="results-map-side-panel__header">
@@ -56,6 +62,16 @@ export default function MapPropertySidePanel({ imovel, onClose }) {
             </div>
           )}
         </dl>
+
+        <div className="results-map-side-panel__avaliacao">
+          <PropertyAvaliacaoActions
+            imovel={imovel}
+            onAvaliacaoChange={onAvaliacaoChange}
+            updating={updatingAvaliacao}
+            compact
+          />
+        </div>
+
         <Link
           to={`/imoveis/${imovel.id}`}
           className="btn btn--small btn--secondary results-map-popup__link"

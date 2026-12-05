@@ -883,6 +883,16 @@ body {
   max-height: 220px;
 }
 
+.results-map-side-panel__avaliacao {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.results-map-side-panel__avaliacao .avaliacao-actions {
+  justify-content: flex-start;
+}
+
 .results-map-side-panel .photo-carousel--empty {
   min-height: 140px;
 }
