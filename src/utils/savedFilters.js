@@ -6,6 +6,28 @@ const STORAGE_KEY = 'sala-comercial.savedFilters.v1'
 
 /** @typedef {{ presets: SavedFilterPreset[], activePresetId: string|null, lastSession: { filtros: typeof DEFAULT_FILTERS, sortBy: string, viewMode?: 'lista' | 'mapa' } }} SavedFiltersState */
 
+/** @param {Record<string, unknown>|undefined|null} raw */
+export function normalizeFiltros(raw) {
+  const filtros = { ...DEFAULT_FILTERS }
+
+  if (raw && typeof raw === 'object') {
+    for (const key of Object.keys(DEFAULT_FILTERS)) {
+      if (key in raw) filtros[key] = raw[key]
+    }
+    if (typeof raw.bairro === 'string' && raw.bairro.trim()) {
+      filtros.bairros = [raw.bairro.trim()]
+    }
+  }
+
+  if (!Array.isArray(filtros.bairros)) {
+    filtros.bairros = []
+  } else {
+    filtros.bairros = [...new Set(filtros.bairros.filter((b) => typeof b === 'string' && b.trim()))]
+  }
+
+  return filtros
+}
+
 /** @returns {SavedFiltersState} */
 export function createEmptyState() {
   return {
@@ -26,11 +48,18 @@ export function loadSavedFiltersState() {
     if (!raw) return createEmptyState()
     const parsed = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object') return createEmptyState()
+    const presets = Array.isArray(parsed.presets)
+      ? parsed.presets.map((preset) => ({
+          ...preset,
+          filtros: normalizeFiltros(preset.filtros),
+        }))
+      : []
+
     return {
-      presets: Array.isArray(parsed.presets) ? parsed.presets : [],
+      presets,
       activePresetId: parsed.activePresetId ?? null,
       lastSession: {
-        filtros: { ...DEFAULT_FILTERS, ...parsed.lastSession?.filtros },
+        filtros: normalizeFiltros(parsed.lastSession?.filtros),
         sortBy: parsed.lastSession?.sortBy ?? 'distancia_asc',
         viewMode: parsed.lastSession?.viewMode === 'lista' ? 'lista' : 'mapa',
       },
@@ -45,9 +74,24 @@ export function persistSavedFiltersState(state) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
 }
 
+/** @param {unknown} value */
+function filterValueEqual(key, value, other) {
+  if (Array.isArray(DEFAULT_FILTERS[key])) {
+    const left = Array.isArray(value) ? value : []
+    const right = Array.isArray(other) ? other : []
+    if (left.length !== right.length) return false
+    const sortedLeft = [...left].sort((x, y) => x.localeCompare(y, 'pt-BR'))
+    const sortedRight = [...right].sort((x, y) => x.localeCompare(y, 'pt-BR'))
+    return sortedLeft.every((item, index) => item === sortedRight[index])
+  }
+  return String(value ?? '') === String(other ?? '')
+}
+
 /** @param {typeof DEFAULT_FILTERS} a @param {typeof DEFAULT_FILTERS} b */
 export function filtersEqual(a, b) {
-  return Object.keys(DEFAULT_FILTERS).every((key) => String(a[key] ?? '') === String(b[key] ?? ''))
+  return Object.keys(DEFAULT_FILTERS).every((key) =>
+    filterValueEqual(key, a[key], b[key]),
+  )
 }
 
 /** @param {SavedFilterPreset} preset @param {typeof DEFAULT_FILTERS} filtros @param {string} sortBy */

@@ -106,7 +106,7 @@ export function filterImoveis(lista, filtros) {
   const {
     busca = '',
     imobiliaria = '',
-    bairro = '',
+    bairros = [],
     aluguelMin = '',
     aluguelMax = '',
     areaMin = '',
@@ -127,7 +127,13 @@ export function filterImoveis(lista, filtros) {
     }
 
     if (imobiliaria && imovel.imobiliaria !== imobiliaria) return false
-    if (bairro && imovel.bairro !== bairro) return false
+
+    const bairroList = Array.isArray(bairros)
+      ? bairros
+      : bairros
+        ? [String(bairros)]
+        : []
+    if (bairroList.length > 0 && !bairroList.includes(imovel.bairro)) return false
     if (status && imovel.status !== status) return false
     if (avaliacao === 'gostei' && imovel.avaliacao !== 'gostei') return false
     if (avaliacao === 'descartado' && imovel.avaliacao !== 'descartado') return false
@@ -248,7 +254,7 @@ export function formatAvaliacao(imovel) {
 export const DEFAULT_FILTERS = {
   busca: '',
   imobiliaria: '',
-  bairro: '',
+  bairros: [],
   aluguelMin: '',
   aluguelMax: '',
   areaMin: '',

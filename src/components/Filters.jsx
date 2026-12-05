@@ -13,8 +13,30 @@ export default function Filters({
   totalCount,
   loadConfigured = true,
 }) {
+  const selectedBairros = Array.isArray(filtros.bairros) ? filtros.bairros : []
+  const allBairrosSelected = bairros.length > 0 && selectedBairros.length === bairros.length
+  const noneBairrosSelected = selectedBairros.length === 0
+
   function handleChange(field, value) {
     onChange({ ...filtros, [field]: value })
+  }
+
+  function toggleBairro(name) {
+    const next = new Set(selectedBairros)
+    if (next.has(name)) next.delete(name)
+    else next.add(name)
+    handleChange(
+      'bairros',
+      [...next].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    )
+  }
+
+  function selectAllBairros() {
+    handleChange('bairros', [...bairros])
+  }
+
+  function deselectAllBairros() {
+    handleChange('bairros', [])
   }
 
   return (
@@ -71,18 +93,51 @@ export default function Filters({
           </select>
         </label>
 
-        <label className="field">
-          <span>Bairro</span>
-          <select
-            value={filtros.bairro}
-            onChange={(e) => handleChange('bairro', e.target.value)}
-          >
-            <option value="">Todos</option>
-            {bairros.map((item) => (
-              <option key={item} value={item}>{item}</option>
-            ))}
-          </select>
-        </label>
+        <div className="field field--wide field--bairros">
+          <div className="field__label-row">
+            <span>Bairros</span>
+            <span className="field__hint">
+              {noneBairrosSelected
+                ? 'Todos'
+                : `${selectedBairros.length} selecionado${selectedBairros.length === 1 ? '' : 's'}`}
+            </span>
+          </div>
+          <div className="bairros-filter">
+            <div className="bairros-filter__actions">
+              <button
+                type="button"
+                className="bairros-filter__action"
+                onClick={selectAllBairros}
+                disabled={allBairrosSelected || bairros.length === 0}
+              >
+                Marcar todos
+              </button>
+              <button
+                type="button"
+                className="bairros-filter__action"
+                onClick={deselectAllBairros}
+                disabled={noneBairrosSelected}
+              >
+                Desmarcar todos
+              </button>
+            </div>
+            <nav className="bairros-filter__list" aria-label="Selecionar bairros">
+              {bairros.map((item) => {
+                const checked = selectedBairros.includes(item)
+                return (
+                  <label key={item} className="bairros-filter__item">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleBairro(item)}
+                    />
+                    <span>{item}</span>
+                  </label>
+                )
+              })}
+            </nav>
+          </div>
+        </div>
 
         {statusOptions.length > 1 && (
           <label className="field">
