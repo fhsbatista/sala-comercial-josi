@@ -50,6 +50,55 @@ function defaultStatus(tipoUrl) {
   return tipoUrl === 'busca' ? 'link de busca' : 'não verificado'
 }
 
+const PATCH_FIELDS = ['latitude', 'longitude', 'endereco', 'observacoes']
+
+export function validatePropertyPatch(body) {
+  const fields = {}
+  const hasField = (key) => Object.prototype.hasOwnProperty.call(body, key)
+
+  if (!PATCH_FIELDS.some(hasField)) {
+    fields._ = 'Informe ao menos um campo para atualizar'
+    return { ok: false, fields }
+  }
+
+  let latitude
+  let longitude
+  if (hasField('latitude') || hasField('longitude')) {
+    latitude = parseOptionalNumber(body.latitude, 'latitude', fields, { min: -90, max: 90 })
+    longitude = parseOptionalNumber(body.longitude, 'longitude', fields, { min: -180, max: 180 })
+    const hasLat = latitude != null
+    const hasLng = longitude != null
+    if (!hasField('latitude') || !hasField('longitude')) {
+      fields.latitude = 'Latitude e longitude devem ser enviadas juntas'
+      fields.longitude = 'Latitude e longitude devem ser enviadas juntas'
+    } else if (hasLat !== hasLng) {
+      fields.latitude = 'Latitude e longitude devem ser informadas juntas'
+      fields.longitude = 'Latitude e longitude devem ser informadas juntas'
+    }
+  }
+
+  const endereco = hasField('endereco') ? trimOrNull(body.endereco) : undefined
+  if (hasField('endereco') && !endereco) {
+    fields.endereco = 'Campo obrigatório'
+  }
+
+  const observacoes = hasField('observacoes') ? trimOrNull(body.observacoes) : undefined
+
+  if (Object.keys(fields).length > 0) {
+    return { ok: false, fields }
+  }
+
+  const data = {}
+  if (hasField('latitude') && hasField('longitude')) {
+    data.latitude = latitude
+    data.longitude = longitude
+  }
+  if (hasField('endereco')) data.endereco = endereco
+  if (hasField('observacoes')) data.observacoes = observacoes
+
+  return { ok: true, data }
+}
+
 export function validatePropertyInput(body, { isUpdate = false } = {}) {
   const fields = {}
 

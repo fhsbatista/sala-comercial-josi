@@ -120,6 +120,47 @@ describe('API', () => {
     assert.equal(res.body.data.avaliacao, null)
   })
 
+  it('PATCH /api/properties/:id updates coordinates and address', async () => {
+    const created = await request(app)
+      .post('/api/properties')
+      .send({
+        imobiliaria: 'Teste',
+        descricao: 'Salão coords',
+        bairro: 'Centro',
+        endereco: 'Centro - São José do Rio Preto/SP',
+        areaM2: 50,
+        aluguel: 2000,
+        url: 'https://example.com/coords',
+        tipoUrl: 'individual',
+      })
+
+    const id = created.body.data.id
+
+    const patched = await request(app)
+      .patch(`/api/properties/${id}`)
+      .send({
+        latitude: -20.8354698,
+        longitude: -49.3890384,
+        endereco: 'Rua Dionísio Ferreira, 508 - Jardim Walkíria - São José do Rio Preto/SP',
+        observacoes: 'Coordenadas: endereço exato geocodificado (Nominatim)',
+      })
+
+    assert.equal(patched.status, 200)
+    assert.deepEqual(patched.body.data.coordenadas, {
+      lat: -20.8354698,
+      lng: -49.3890384,
+    })
+    assert.equal(
+      patched.body.data.endereco,
+      'Rua Dionísio Ferreira, 508 - Jardim Walkíria - São José do Rio Preto/SP',
+    )
+
+    const half = await request(app)
+      .patch(`/api/properties/${id}`)
+      .send({ latitude: -20.83 })
+    assert.equal(half.status, 400)
+  })
+
   it('PATCH /api/properties/:id/avaliacao updates evaluation state', async () => {
     const created = await request(app)
       .post('/api/properties')

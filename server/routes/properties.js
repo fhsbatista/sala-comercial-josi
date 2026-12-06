@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { getDb } from '../db.js'
 import { rowToProperty } from '../rowMapper.js'
-import { validatePropertyInput } from '../validation/property.js'
+import { validatePropertyInput, validatePropertyPatch } from '../validation/property.js'
 import { getAllPhotosGrouped, getPhotosForProperties } from '../photos/repository.js'
 
 const router = Router()
@@ -34,6 +34,16 @@ const VALID_AVALIACAO = new Set(['gostei', 'descartado'])
 
 const UPDATE_AVALIACAO = `
   UPDATE properties SET avaliacao = ?, updated_at = datetime('now') WHERE id = ?
+`
+
+const UPDATE_FIELDS = `
+  UPDATE properties SET
+    endereco = COALESCE(?, endereco),
+    latitude = COALESCE(?, latitude),
+    longitude = COALESCE(?, longitude),
+    observacoes = COALESCE(?, observacoes),
+    updated_at = datetime('now')
+  WHERE id = ?
 `
 
 router.get('/', (_req, res) => {
@@ -95,6 +105,37 @@ router.post('/', (req, res) => {
 
   const created = db.prepare(SELECT_BY_ID).get(nextId)
   res.status(201).json({ data: rowToProperty(created) })
+})
+
+router.patch('/:id', (req, res) => {
+  const db = getDb()
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'ID inválido' })
+  }
+
+  const validation = validatePropertyPatch(req.body)
+  if (!validation.ok) {
+    return res.status(400).json({ error: 'Dados inválidos', fields: validation.fields })
+  }
+
+  const existing = db.prepare(SELECT_BY_ID).get(id)
+  if (!existing) {
+    return res.status(404).json({ error: 'Imóvel não encontrado' })
+  }
+
+  const patch = validation.data
+  db.prepare(UPDATE_FIELDS).run(
+    patch.endereco ?? null,
+    patch.latitude ?? null,
+    patch.longitude ?? null,
+    patch.observacoes ?? null,
+    id,
+  )
+
+  const updated = db.prepare(SELECT_BY_ID).get(id)
+  const photos = getPhotosForProperties(db, [id]).get(id) ?? []
+  res.json({ data: rowToProperty({ ...updated, fotos: photos }) })
 })
 
 router.patch('/:id/avaliacao', (req, res) => {
