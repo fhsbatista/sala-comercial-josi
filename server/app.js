@@ -39,9 +39,16 @@ export function createApp({ setupDb = true } = {}) {
     })
   }
 
-  app.use((err, _req, res) => {
+  app.use((err, _req, res, _next) => {
     console.error(err)
     res.status(500).json({ error: 'Erro interno do servidor' })
+  })
+
+  app.use((req, res) => {
+    if (req.path.startsWith('/api')) {
+      return res.status(404).json({ error: 'Rota não encontrada' })
+    }
+    res.status(404).end()
   })
 
   return app
