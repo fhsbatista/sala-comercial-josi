@@ -237,22 +237,27 @@ export function carregarParametrosSalvos() {
 }
 
 /** @param {ParametrosOrcamento} params */
+export function serializarParametros(params) {
+  return {
+    alunosIniciais: params.alunosIniciais,
+    novosPorMes: params.novosPorMes,
+    mensalidadeAtuais: params.mensalidadeAtuais,
+    mensalidadeNovos: params.mensalidadeNovos,
+    saidaAtuais: params.saidaAtuais,
+    saidaNovos: params.saidaNovos,
+    horizonteMeses: params.horizonteMeses,
+    mesInicial: normalizarMesInicial(params.mesInicial),
+    despesasMensais: params.despesasMensais,
+    investimentosIniciais: params.investimentosIniciais,
+    taxasContabeis: params.taxasContabeis,
+    impostoReceitaPct: params.impostoReceitaPct,
+  }
+}
+
+/** @param {ParametrosOrcamento} params */
 export function salvarParametros(params) {
   try {
-    const payload = JSON.stringify({
-      alunosIniciais: params.alunosIniciais,
-      novosPorMes: params.novosPorMes,
-      mensalidadeAtuais: params.mensalidadeAtuais,
-      mensalidadeNovos: params.mensalidadeNovos,
-      saidaAtuais: params.saidaAtuais,
-      saidaNovos: params.saidaNovos,
-      horizonteMeses: params.horizonteMeses,
-      mesInicial: normalizarMesInicial(params.mesInicial),
-      despesasMensais: params.despesasMensais,
-      investimentosIniciais: params.investimentosIniciais,
-      taxasContabeis: params.taxasContabeis,
-      impostoReceitaPct: params.impostoReceitaPct,
-    })
+    const payload = JSON.stringify(serializarParametros(params))
     // Cookies ~4KB; se passar, não grava e deixa o valor anterior.
     if (payload.length > 3500) return false
     gravarCookie(COOKIE_ORCAMENTO, payload, { maxAgeSeconds: COOKIE_MAX_AGE })
@@ -312,17 +317,12 @@ export function projetarOrcamento(params) {
   let rotuloRecuperacao = null
 
   for (let mes = 1; mes <= limiteBusca; mes += 1) {
-    // 1) Saída do mês sobre a base do início do período
+    // 1) Saída do mês em cada grupo (atuais e novos ficam separados)
     alunosAtuais = aplicarSaida(alunosAtuais, saidaAtuais)
     alunosNovos = aplicarSaida(alunosNovos, saidaNovos)
 
-    // 2) Quem já era "novo" no mês anterior passa a ser "atual"
-    //    (paga mensalidade de atuais e usa a taxa de saída de atuais daqui pra frente)
-    alunosAtuais += alunosNovos
-    alunosNovos = 0
-
-    // 3) Entrada de alunos novos neste mês
-    alunosNovos = novosPorMes
+    // 2) Entrada de alunos novos neste mês (acumulam no grupo de novos)
+    alunosNovos += novosPorMes
 
     const aExibir = Math.round(alunosAtuais * 10) / 10
     const nExibir = Math.round(alunosNovos * 10) / 10

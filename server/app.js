@@ -6,6 +6,7 @@ import { getDb } from './db.js'
 import { runMigrations } from './migrate.js'
 import propertiesRouter from './routes/properties.js'
 import configRouter from './routes/config.js'
+import orcamentosPilatesRouter from './routes/orcamentosPilates.js'
 
 export function createApp({ setupDb = true } = {}) {
   const app = express()
@@ -23,6 +24,7 @@ export function createApp({ setupDb = true } = {}) {
 
   app.use('/api/config', configRouter)
   app.use('/api/properties', propertiesRouter)
+  app.use('/api/orcamentos-pilates', orcamentosPilatesRouter)
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')

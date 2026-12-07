@@ -1,18 +1,80 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createOrcamentoPilates,
+  deleteOrcamentoPilates,
+  getOrcamentoPilates,
+  listOrcamentosPilates,
+  updateOrcamentoPilates,
+} from '../api/orcamentosPilates.js'
 import { formatCurrency } from '../utils/imoveis.js'
 import {
   carregarParametrosSalvos,
   criarIdLinha,
+  mesclarParametrosSalvos,
   NOMES_MES_LONGO,
   normalizarMesInicial,
+  parametrosPadrao,
   projetarOrcamento,
   salvarParametros,
+  serializarParametros,
+  somarLinhas,
 } from '../utils/orcamentoPilates.js'
 
 function parseNumero(valor) {
   if (valor === '' || valor == null) return 0
   const n = Number(String(valor).replace(',', '.'))
   return Number.isFinite(n) ? n : 0
+}
+
+/** Evita zero à esquerda: enquanto digita, o campo pode ficar vazio. Mantém as setinhas do type=number. */
+function InputNumero({ id, className, value, onChange, min = 0, max, step = 1, 'aria-label': ariaLabel }) {
+  const [focado, setFocado] = useState(false)
+  const [texto, setTexto] = useState(() => (value === 0 ? '' : String(value ?? '')))
+
+  useEffect(() => {
+    if (!focado) setTexto(value === 0 || value == null ? '' : String(value))
+  }, [value, focado])
+
+  function limitar(n) {
+    let v = Number.isFinite(n) ? n : 0
+    if (min != null) v = Math.max(min, v)
+    if (max != null) v = Math.min(max, v)
+    return v
+  }
+
+  return (
+    <input
+      id={id}
+      className={className}
+      type="number"
+      inputMode="decimal"
+      aria-label={ariaLabel}
+      min={min}
+      max={max}
+      step={step}
+      value={focado ? texto : (value === 0 || value == null ? '' : value)}
+      onFocus={(e) => {
+        setFocado(true)
+        setTexto(value === 0 || value == null ? '' : String(value))
+        requestAnimationFrame(() => e.target.select())
+      }}
+      onChange={(e) => {
+        const raw = e.target.value
+        setTexto(raw)
+        if (raw === '') {
+          onChange(0)
+          return
+        }
+        onChange(limitar(parseNumero(raw)))
+      }}
+      onBlur={() => {
+        const n = limitar(parseNumero(texto))
+        onChange(n)
+        setTexto(n === 0 ? '' : String(n))
+        setFocado(false)
+      }}
+    />
+  )
 }
 
 function CampoNumero({ id, label, hint, value, onChange, min = 0, max, step = 1, prefix, suffix }) {
@@ -22,14 +84,13 @@ function CampoNumero({ id, label, hint, value, onChange, min = 0, max, step = 1,
       {hint ? <span className="orcamento-field__hint">{hint}</span> : null}
       <span className={`orcamento-field__control${prefix ? ' orcamento-field__control--moeda' : ''}`}>
         {prefix ? <span className="orcamento-field__prefix">{prefix}</span> : null}
-        <input
+        <InputNumero
           id={id}
-          type="number"
+          value={value}
+          onChange={onChange}
           min={min}
           max={max}
           step={step}
-          value={value}
-          onChange={(e) => onChange(parseNumero(e.target.value))}
         />
         {suffix ? <span className="orcamento-field__suffix">{suffix}</span> : null}
       </span>
@@ -37,7 +98,7 @@ function CampoNumero({ id, label, hint, value, onChange, min = 0, max, step = 1,
   )
 }
 
-function ListaEditavel({ titulo, descricao, linhas, onChange, placeholderNome }) {
+function ListaEditavel({ titulo, descricao, linhas, onChange, placeholderNome, totalLabel = 'Total' }) {
   function atualizar(id, patch) {
     onChange(linhas.map((l) => (l.id === id ? { ...l, ...patch } : l)))
   }
@@ -49,6 +110,8 @@ function ListaEditavel({ titulo, descricao, linhas, onChange, placeholderNome })
   function adicionar() {
     onChange([...linhas, { id: criarIdLinha(), nome: '', valor: 0 }])
   }
+
+  const total = somarLinhas(linhas)
 
   return (
     <section className="orcamento-lista">
@@ -69,14 +132,13 @@ function ListaEditavel({ titulo, descricao, linhas, onChange, placeholderNome })
             />
             <label className="orcamento-lista__moeda">
               <span className="orcamento-lista__moeda-label">R$</span>
-              <input
+              <InputNumero
                 className="orcamento-lista__valor"
-                type="number"
-                min={0}
-                step={50}
                 value={linha.valor}
                 aria-label={`Valor em reais de ${linha.nome || 'item'}`}
-                onChange={(e) => atualizar(linha.id, { valor: parseNumero(e.target.value) })}
+                onChange={(valor) => atualizar(linha.id, { valor })}
+                min={0}
+                step={50}
               />
             </label>
             <button
@@ -90,6 +152,10 @@ function ListaEditavel({ titulo, descricao, linhas, onChange, placeholderNome })
           </li>
         ))}
       </ul>
+      <div className="orcamento-lista__total">
+        <span>{totalLabel}</span>
+        <strong>{formatCurrency(total)}</strong>
+      </div>
       <button type="button" className="btn btn--secondary btn--small" onClick={adicionar}>
         + Adicionar item
       </button>
@@ -219,34 +285,50 @@ function GraficoProjecao({ meses, investimentoInicial, mesRecuperacao, rotuloRec
           {linha('custo', '#dc2626')}
           {linha('lucro', '#16a34a')}
           {linha('lucroAcumulado', '#7c3aed')}
-          {recuperacaoNoGrafico ? (
-            <g>
-              <line
-                x1={x(mesRecuperacao - 1)}
-                x2={x(mesRecuperacao - 1)}
-                y1={pad.top}
-                y2={height - pad.bottom}
-                stroke="#059669"
-                strokeDasharray="3 3"
-              />
-              <rect
-                x={Math.min(x(mesRecuperacao - 1) + 4, width - pad.right - 118)}
-                y={pad.top + 2}
-                width="114"
-                height="18"
-                rx="4"
-                fill="#ecfdf5"
-                stroke="#a7f3d0"
-              />
-              <text
-                x={Math.min(x(mesRecuperacao - 1) + 10, width - pad.right - 112)}
-                y={pad.top + 15}
-                className="orcamento-chart__label"
-              >
-                Recupera investimento
-              </text>
-            </g>
-          ) : null}
+          {recuperacaoNoGrafico ? (() => {
+            const xLinha = x(mesRecuperacao - 1)
+            const yLabel = pad.top + 14
+            const labelADireita = xLinha < width * 0.62
+            const xTexto = labelADireita ? xLinha + 18 : xLinha - 18
+            const xSeta = labelADireita ? xLinha + 5 : xLinha - 5
+            const xPonta = labelADireita ? xLinha + 2 : xLinha - 2
+            return (
+              <g>
+                <line
+                  x1={xLinha}
+                  x2={xLinha}
+                  y1={pad.top}
+                  y2={height - pad.bottom}
+                  stroke="#059669"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1={xPonta}
+                  x2={xSeta}
+                  y1={yLabel}
+                  y2={yLabel}
+                  stroke="#047857"
+                  strokeWidth="1.5"
+                />
+                <polygon
+                  points={
+                    labelADireita
+                      ? `${xPonta},${yLabel} ${xPonta + 6},${yLabel - 4} ${xPonta + 6},${yLabel + 4}`
+                      : `${xPonta},${yLabel} ${xPonta - 6},${yLabel - 4} ${xPonta - 6},${yLabel + 4}`
+                  }
+                  fill="#047857"
+                />
+                <text
+                  x={xTexto}
+                  y={yLabel + 4}
+                  textAnchor={labelADireita ? 'start' : 'end'}
+                  className="orcamento-chart__label"
+                >
+                  Recupera o investimento
+                </text>
+              </g>
+            )
+          })() : null}
           {hover ? (
             <>
               <line
@@ -337,9 +419,30 @@ const ETAPAS = [
 
 const ANOS_MES_INICIAL = Array.from({ length: 8 }, (_, i) => new Date().getFullYear() - 1 + i)
 
+function formatarDataCurta(iso) {
+  if (!iso) return ''
+  const data = new Date(iso.includes('T') ? iso : `${iso.replace(' ', 'T')}Z`)
+  if (Number.isNaN(data.getTime())) return iso
+  return data.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 export default function OrcamentoPilatesPage() {
   const [params, setParams] = useState(() => carregarParametrosSalvos())
   const [etapa, setEtapa] = useState(0)
+  const [salvoId, setSalvoId] = useState(null)
+  const [salvoNome, setSalvoNome] = useState('')
+  const [modal, setModal] = useState(null) // 'salvar' | 'abrir' | null
+  const [nomeSalvar, setNomeSalvar] = useState('')
+  const [listaSalvos, setListaSalvos] = useState([])
+  const [statusMsg, setStatusMsg] = useState('')
+  const [erroMsg, setErroMsg] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const resultado = useMemo(() => projetarOrcamento(params), [params])
 
@@ -351,8 +454,135 @@ export default function OrcamentoPilatesPage() {
     setParams((prev) => ({ ...prev, [campo]: valor }))
   }
 
+  function fecharModal() {
+    if (busy) return
+    setModal(null)
+    setErroMsg('')
+  }
+
+  async function abrirModalSalvar() {
+    setErroMsg('')
+    setStatusMsg('')
+    setNomeSalvar(salvoNome || 'Orçamento Pilates')
+    setModal('salvar')
+  }
+
+  async function abrirModalAbrir() {
+    setErroMsg('')
+    setStatusMsg('')
+    setBusy(true)
+    setModal('abrir')
+    try {
+      const lista = await listOrcamentosPilates()
+      setListaSalvos(lista)
+    } catch (err) {
+      setErroMsg(err.message || 'Não foi possível listar os orçamentos')
+      setListaSalvos([])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function salvarNovo() {
+    const nome = nomeSalvar.trim()
+    if (!nome) {
+      setErroMsg('Informe um nome para o orçamento')
+      return
+    }
+    setBusy(true)
+    setErroMsg('')
+    try {
+      const criado = await createOrcamentoPilates({
+        nome,
+        parametros: serializarParametros(params),
+      })
+      setSalvoId(criado.id)
+      setSalvoNome(criado.nome)
+      setModal(null)
+      setStatusMsg(`Salvo: ${criado.nome}`)
+    } catch (err) {
+      setErroMsg(err.message || 'Falha ao salvar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function atualizarSalvo() {
+    if (!salvoId) return
+    const nome = nomeSalvar.trim() || salvoNome
+    if (!nome) {
+      setErroMsg('Informe um nome para o orçamento')
+      return
+    }
+    setBusy(true)
+    setErroMsg('')
+    try {
+      const atualizado = await updateOrcamentoPilates(salvoId, {
+        nome,
+        parametros: serializarParametros(params),
+      })
+      setSalvoId(atualizado.id)
+      setSalvoNome(atualizado.nome)
+      setModal(null)
+      setStatusMsg(`Atualizado: ${atualizado.nome}`)
+    } catch (err) {
+      setErroMsg(err.message || 'Falha ao atualizar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function carregarSalvo(id) {
+    setBusy(true)
+    setErroMsg('')
+    try {
+      const item = await getOrcamentoPilates(id)
+      setParams(mesclarParametrosSalvos(item.parametros))
+      setSalvoId(item.id)
+      setSalvoNome(item.nome)
+      setModal(null)
+      setStatusMsg(`Aberto: ${item.nome}`)
+      setEtapa(0)
+    } catch (err) {
+      setErroMsg(err.message || 'Falha ao abrir orçamento')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function excluirSalvo(id) {
+    if (!window.confirm('Excluir este orçamento salvo?')) return
+    setBusy(true)
+    setErroMsg('')
+    try {
+      await deleteOrcamentoPilates(id)
+      setListaSalvos((prev) => prev.filter((item) => item.id !== id))
+      if (salvoId === id) {
+        setSalvoId(null)
+        setSalvoNome('')
+      }
+      setStatusMsg('Orçamento excluído')
+    } catch (err) {
+      setErroMsg(err.message || 'Falha ao excluir')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function iniciarNovo() {
+    if (!window.confirm('Iniciar um orçamento novo com os valores padrão? As alterações não salvas serão perdidas.')) {
+      return
+    }
+    setParams(parametrosPadrao())
+    setSalvoId(null)
+    setSalvoNome('')
+    setEtapa(0)
+    setModal(null)
+    setErroMsg('')
+    setStatusMsg('Novo orçamento com valores padrão')
+  }
+
   const mesInicialLabel = resultado.meses[0]?.rotuloLongo ?? ''
-  const mesFinalLabel = resultado.meses[resultado.meses.length - 1]?.rotuloLongo ?? ''
 
   const textoRecuperacao = (() => {
     if (resultado.investimentoInicial <= 0) {
@@ -364,19 +594,33 @@ export default function OrcamentoPilatesPage() {
     return 'Não cobre neste cenário'
   })()
 
-  const retornoFinal = resultado.meses[resultado.meses.length - 1]?.retornoPct
-
   return (
     <main className="main orcamento-page">
       <header className="orcamento-hero">
         <div>
           <p className="orcamento-hero__eyebrow">Studio de Pilates</p>
           <h1>Simulador de orçamento</h1>
+          {salvoNome ? (
+            <p className="orcamento-hero__salvo">Salvo no banco: {salvoNome}</p>
+          ) : null}
         </div>
         <p>
           Preencha por etapas à esquerda. O resumo e o gráfico à direita atualizam na hora.
         </p>
+        <div className="orcamento-hero__actions">
+          <button type="button" className="btn btn--secondary btn--small" onClick={iniciarNovo}>
+            Novo
+          </button>
+          <button type="button" className="btn btn--secondary btn--small" onClick={abrirModalAbrir}>
+            Abrir
+          </button>
+          <button type="button" className="btn btn--primary btn--small" onClick={abrirModalSalvar}>
+            Salvar
+          </button>
+        </div>
       </header>
+
+      {statusMsg ? <p className="orcamento-feedback orcamento-feedback--ok">{statusMsg}</p> : null}
 
       <div className="orcamento-layout">
         <div className="orcamento-inputs">
@@ -465,7 +709,7 @@ export default function OrcamentoPilatesPage() {
                 <section className="orcamento-panel">
                   <h2>Saída de alunos</h2>
                   <p className="orcamento-panel__lead">
-                    Quantidade que cancela a cada mês.
+                    Quantidade que cancela a cada mês em cada grupo. Os novos vão acumulando mês a mês.
                   </p>
                   <div className="orcamento-grid orcamento-grid--2">
                     <CampoNumero
@@ -494,6 +738,7 @@ export default function OrcamentoPilatesPage() {
                 linhas={params.investimentosIniciais}
                 onChange={(investimentosIniciais) => setCampo('investimentosIniciais', investimentosIniciais)}
                 placeholderNome="Ex.: espelhos"
+                totalLabel="Total do investimento"
               />
             ) : null}
 
@@ -504,6 +749,7 @@ export default function OrcamentoPilatesPage() {
                 linhas={params.despesasMensais}
                 onChange={(despesasMensais) => setCampo('despesasMensais', despesasMensais)}
                 placeholderNome="Ex.: limpeza"
+                totalLabel="Total das despesas"
               />
             ) : null}
 
@@ -515,6 +761,7 @@ export default function OrcamentoPilatesPage() {
                   linhas={params.taxasContabeis}
                   onChange={(taxasContabeis) => setCampo('taxasContabeis', taxasContabeis)}
                   placeholderNome="Ex.: taxa municipal"
+                  totalLabel="Total de taxas"
                 />
                 <section className="orcamento-panel">
                   <h2>Impostos sobre a receita</h2>
@@ -578,6 +825,10 @@ export default function OrcamentoPilatesPage() {
                 tom={resultado.rotuloRecuperacao ? 'lucro' : 'aviso'}
               />
               <CardResumo
+                label="Investimento inicial"
+                value={formatCurrency(resultado.investimentoInicial)}
+              />
+              <CardResumo
                 label={`Receita em ${mesInicialLabel}`}
                 value={formatCurrency(resultado.receitaMes1)}
               />
@@ -590,28 +841,6 @@ export default function OrcamentoPilatesPage() {
                 label={`Lucro em ${mesInicialLabel}`}
                 value={formatCurrency(resultado.lucroMes1)}
                 tom={resultado.lucroMes1 >= 0 ? 'lucro' : 'custo'}
-              />
-              <CardResumo
-                label="Investimento inicial"
-                value={formatCurrency(resultado.investimentoInicial)}
-              />
-              <CardResumo
-                label={`Retorno ao final (${mesFinalLabel})`}
-                value={
-                  resultado.investimentoInicial > 0
-                    ? formatPercentual(retornoFinal)
-                    : '—'
-                }
-                tom={retornoFinal != null && retornoFinal >= 0 ? 'lucro' : 'custo'}
-              />
-              <CardResumo
-                label={`Receita em ${mesFinalLabel}`}
-                value={formatCurrency(resultado.receitaFinal)}
-              />
-              <CardResumo
-                label={`Lucro em ${mesFinalLabel}`}
-                value={formatCurrency(resultado.lucroFinal)}
-                tom={resultado.lucroFinal >= 0 ? 'lucro' : 'custo'}
               />
             </div>
           </section>
@@ -678,6 +907,137 @@ export default function OrcamentoPilatesPage() {
           </table>
         </div>
       </section>
+
+      {modal === 'salvar' ? (
+        <div className="modal-overlay" role="presentation" onClick={fecharModal}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="orcamento-salvar-titulo"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal__header">
+              <div>
+                <h2 id="orcamento-salvar-titulo">Salvar orçamento</h2>
+                <p className="modal__subtitle">
+                  Grava no banco todos os inputs (alunos, despesas, taxas e investimentos).
+                </p>
+              </div>
+              <button type="button" className="modal__close" aria-label="Fechar" onClick={fecharModal}>
+                ×
+              </button>
+            </div>
+            <div className="modal__body">
+              <label className="orcamento-field" htmlFor="orcamento-nome-salvar">
+                <span className="orcamento-field__label">Nome</span>
+                <span className="orcamento-field__control">
+                  <input
+                    id="orcamento-nome-salvar"
+                    type="text"
+                    value={nomeSalvar}
+                    maxLength={120}
+                    autoFocus
+                    onChange={(e) => setNomeSalvar(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        if (salvoId) atualizarSalvo()
+                        else salvarNovo()
+                      }
+                    }}
+                  />
+                </span>
+              </label>
+              {erroMsg ? <p className="orcamento-feedback orcamento-feedback--erro">{erroMsg}</p> : null}
+            </div>
+            <div className="modal__footer">
+              <button type="button" className="btn btn--secondary" disabled={busy} onClick={fecharModal}>
+                Cancelar
+              </button>
+              {salvoId ? (
+                <button type="button" className="btn btn--secondary" disabled={busy} onClick={salvarNovo}>
+                  Salvar como novo
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={busy}
+                onClick={salvoId ? atualizarSalvo : salvarNovo}
+              >
+                {busy ? 'Salvando…' : salvoId ? 'Atualizar' : 'Salvar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {modal === 'abrir' ? (
+        <div className="modal-overlay" role="presentation" onClick={fecharModal}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="orcamento-abrir-titulo"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal__header">
+              <div>
+                <h2 id="orcamento-abrir-titulo">Abrir orçamento</h2>
+                <p className="modal__subtitle">Escolha um cenário salvo no banco de dados.</p>
+              </div>
+              <button type="button" className="modal__close" aria-label="Fechar" onClick={fecharModal}>
+                ×
+              </button>
+            </div>
+            <div className="modal__body">
+              {busy && listaSalvos.length === 0 ? (
+                <p className="orcamento-feedback">Carregando…</p>
+              ) : null}
+              {!busy && listaSalvos.length === 0 && !erroMsg ? (
+                <p className="orcamento-feedback">Nenhum orçamento salvo ainda.</p>
+              ) : null}
+              {erroMsg ? <p className="orcamento-feedback orcamento-feedback--erro">{erroMsg}</p> : null}
+              {listaSalvos.length > 0 ? (
+                <ul className="orcamento-salvos">
+                  {listaSalvos.map((item) => (
+                    <li key={item.id} className="orcamento-salvos__item">
+                      <div>
+                        <strong>{item.nome}</strong>
+                        <span>Atualizado em {formatarDataCurta(item.updatedAt)}</span>
+                      </div>
+                      <div className="orcamento-salvos__actions">
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--small"
+                          disabled={busy}
+                          onClick={() => carregarSalvo(item.id)}
+                        >
+                          Abrir
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--danger btn--small"
+                          disabled={busy}
+                          onClick={() => excluirSalvo(item.id)}
+                        >
+                          Excluir
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+            <div className="modal__footer">
+              <button type="button" className="btn btn--secondary" disabled={busy} onClick={fecharModal}>
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   )
 }

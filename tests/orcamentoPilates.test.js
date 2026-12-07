@@ -145,6 +145,30 @@ test('rótulos de mês seguem o mês inicial', () => {
   assert.equal(resultado.meses[2].rotuloLongo, 'janeiro de 2027')
 })
 
+test('atuais e novos evoluem separados mês a mês', () => {
+  const resultado = projetarOrcamento({
+    alunosIniciais: 60,
+    novosPorMes: 1,
+    mensalidadeAtuais: 270,
+    mensalidadeNovos: 290,
+    saidaAtuais: 1,
+    saidaNovos: 0,
+    horizonteMeses: 3,
+    mesInicial: '2026-01',
+    despesasMensais: [],
+    investimentosIniciais: [],
+    taxasContabeis: [],
+    impostoReceitaPct: 0,
+  })
+
+  assert.equal(resultado.meses[0].alunosAtuais, 59)
+  assert.equal(resultado.meses[0].alunosNovos, 1)
+  assert.equal(resultado.meses[1].alunosAtuais, 58)
+  assert.equal(resultado.meses[1].alunosNovos, 2)
+  assert.equal(resultado.meses[2].alunosAtuais, 57)
+  assert.equal(resultado.meses[2].alunosNovos, 3)
+})
+
 test('saída de novos afeta a base do mês seguinte', () => {
   const semSaida = projetarOrcamento({
     alunosIniciais: 0,

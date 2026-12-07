@@ -235,4 +235,65 @@ describe('API', () => {
     const notFound = await request(app).delete('/api/properties/9999')
     assert.equal(notFound.status, 404)
   })
+
+  it('CRUD /api/orcamentos-pilates saves and loads budget parameters', async () => {
+    const parametros = {
+      alunosIniciais: 12,
+      novosPorMes: 2,
+      mensalidadeAtuais: 300,
+      mensalidadeNovos: 320,
+      saidaAtuais: 1,
+      saidaNovos: 0,
+      horizonteMeses: 18,
+      mesInicial: '2026-03',
+      despesasMensais: [{ id: 'd1', nome: 'Aluguel', valor: 3500 }],
+      investimentosIniciais: [{ id: 'i1', nome: 'Reforma', valor: 10000 }],
+      taxasContabeis: [{ id: 't1', nome: 'Contador', valor: 400 }],
+      impostoReceitaPct: 6,
+    }
+
+    const empty = await request(app).get('/api/orcamentos-pilates')
+    assert.equal(empty.status, 200)
+    assert.deepEqual(empty.body.data, [])
+
+    const created = await request(app)
+      .post('/api/orcamentos-pilates')
+      .send({ nome: 'Cenário base', parametros })
+    assert.equal(created.status, 201)
+    assert.equal(created.body.data.nome, 'Cenário base')
+    assert.equal(created.body.data.parametros.alunosIniciais, 12)
+    assert.equal(created.body.data.parametros.despesasMensais[0].nome, 'Aluguel')
+
+    const id = created.body.data.id
+    const listed = await request(app).get('/api/orcamentos-pilates')
+    assert.equal(listed.status, 200)
+    assert.equal(listed.body.data.length, 1)
+    assert.equal(listed.body.data[0].id, id)
+    assert.equal(listed.body.data[0].nome, 'Cenário base')
+
+    const fetched = await request(app).get(`/api/orcamentos-pilates/${id}`)
+    assert.equal(fetched.status, 200)
+    assert.equal(fetched.body.data.parametros.mensalidadeNovos, 320)
+
+    const updated = await request(app)
+      .put(`/api/orcamentos-pilates/${id}`)
+      .send({
+        nome: 'Cenário revisado',
+        parametros: { ...parametros, alunosIniciais: 20 },
+      })
+    assert.equal(updated.status, 200)
+    assert.equal(updated.body.data.nome, 'Cenário revisado')
+    assert.equal(updated.body.data.parametros.alunosIniciais, 20)
+
+    const invalid = await request(app)
+      .post('/api/orcamentos-pilates')
+      .send({ nome: '', parametros })
+    assert.equal(invalid.status, 400)
+
+    const deleted = await request(app).delete(`/api/orcamentos-pilates/${id}`)
+    assert.equal(deleted.status, 204)
+
+    const missing = await request(app).get(`/api/orcamentos-pilates/${id}`)
+    assert.equal(missing.status, 404)
+  })
 })

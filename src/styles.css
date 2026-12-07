@@ -1695,6 +1695,89 @@ body {
   margin: 0;
 }
 
+.orcamento-hero__salvo {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  opacity: 0.9;
+}
+
+.orcamento-hero__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+  align-items: center;
+}
+
+.orcamento-hero__actions .btn--primary {
+  background: #fff;
+  color: #1e3a5f;
+}
+
+.orcamento-hero__actions .btn--primary:hover {
+  background: #e8eef8;
+}
+
+.orcamento-hero__actions .btn--secondary {
+  background: transparent;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.orcamento-hero__actions .btn--secondary:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.orcamento-feedback {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.orcamento-feedback--ok {
+  color: #15803d;
+}
+
+.orcamento-feedback--erro {
+  color: #b91c1c;
+  margin-top: 0.75rem;
+}
+
+.orcamento-salvos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.orcamento-salvos__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.orcamento-salvos__item strong {
+  display: block;
+  font-size: 0.9375rem;
+}
+
+.orcamento-salvos__item span {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.orcamento-salvos__actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
 .orcamento-layout {
   display: grid;
   grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
@@ -1978,6 +2061,25 @@ body {
   background: #fef2f2;
 }
 
+.orcamento-lista__total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0.35rem 0 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border-top: 1px solid var(--color-border);
+  background: #f8fafc;
+  border-radius: var(--radius);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.orcamento-lista__total strong {
+  font-size: 0.9375rem;
+  color: var(--color-text);
+}
+
 .orcamento-resumo-head {
   display: grid;
   grid-template-columns: 1fr minmax(7.5rem, 9rem);
@@ -2057,8 +2159,8 @@ body {
 
 .orcamento-chart__label {
   fill: #047857;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   font-family: var(--font);
 }
 
