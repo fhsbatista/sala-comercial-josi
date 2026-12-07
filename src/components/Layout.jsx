@@ -30,6 +30,12 @@ export default function Layout() {
             >
               Cadastrar imóvel
             </Link>
+            <Link
+              to="/orcamento-pilates"
+              className={`nav__link${location.pathname === '/orcamento-pilates' ? ' nav__link--active' : ''}`}
+            >
+              Orçamento Pilates
+            </Link>
           </div>
         </div>
       </nav>
