@@ -18,6 +18,8 @@ import {
   salvarParametros,
   serializarParametros,
   somarLinhas,
+  somarQuantidadeAlunos,
+  somarReceitaGrupos,
 } from '../utils/orcamentoPilates.js'
 
 function parseNumero(valor) {
@@ -158,6 +160,92 @@ function ListaEditavel({ titulo, descricao, linhas, onChange, placeholderNome, t
       </div>
       <button type="button" className="btn btn--secondary btn--small" onClick={adicionar}>
         + Adicionar item
+      </button>
+    </section>
+  )
+}
+
+function ListaGruposAlunos({ grupos, onChange }) {
+  function atualizar(id, patch) {
+    onChange(grupos.map((g) => (g.id === id ? { ...g, ...patch } : g)))
+  }
+
+  function remover(id) {
+    onChange(grupos.filter((g) => g.id !== id))
+  }
+
+  function adicionar() {
+    onChange([
+      ...grupos,
+      { id: criarIdLinha(), nome: '', quantidade: 0, mensalidade: 0 },
+    ])
+  }
+
+  const totalAlunos = somarQuantidadeAlunos(grupos)
+  const totalReceita = somarReceitaGrupos(grupos)
+
+  return (
+    <section className="orcamento-lista">
+      <div className="orcamento-lista__head">
+        <h2>Grupos de alunos</h2>
+        <p>Cada faixa tem sua quantidade e mensalidade. A receita mensal é a soma das faixas.</p>
+      </div>
+      <ul className="orcamento-lista__rows">
+        {grupos.map((grupo) => (
+          <li key={grupo.id} className="orcamento-lista__row orcamento-lista__row--grupo">
+            <input
+              className="orcamento-lista__nome"
+              type="text"
+              value={grupo.nome}
+              placeholder="Ex.: plano antigo"
+              aria-label="Nome do grupo"
+              onChange={(e) => atualizar(grupo.id, { nome: e.target.value })}
+            />
+            <label className="orcamento-lista__qtd">
+              <span className="orcamento-lista__qtd-label">Qtd</span>
+              <InputNumero
+                className="orcamento-lista__valor"
+                value={grupo.quantidade}
+                aria-label={`Quantidade de ${grupo.nome || 'grupo'}`}
+                onChange={(quantidade) => atualizar(grupo.id, { quantidade })}
+                min={0}
+                step={1}
+              />
+            </label>
+            <label className="orcamento-lista__moeda">
+              <span className="orcamento-lista__moeda-label">R$</span>
+              <InputNumero
+                className="orcamento-lista__valor"
+                value={grupo.mensalidade}
+                aria-label={`Mensalidade de ${grupo.nome || 'grupo'}`}
+                onChange={(mensalidade) => atualizar(grupo.id, { mensalidade })}
+                min={0}
+                step={10}
+              />
+            </label>
+            <button
+              type="button"
+              className="orcamento-lista__remove"
+              aria-label={`Remover ${grupo.nome || 'grupo'}`}
+              onClick={() => remover(grupo.id)}
+            >
+              −
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="orcamento-lista__total orcamento-lista__total--stack">
+        <div>
+          <span>Total de alunos</span>
+          <strong>{totalAlunos.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</strong>
+        </div>
+        <div>
+          <span>Receita mensal dos grupos</span>
+          <strong>{formatCurrency(totalReceita)}</strong>
+        </div>
+      </div>
+      <button type="button" className="btn btn--secondary btn--small" onClick={adicionar}>
+        + Adicionar grupo
       </button>
     </section>
   )
@@ -642,7 +730,7 @@ export default function OrcamentoPilatesPage() {
             {etapa === 0 ? (
               <>
                 <section className="orcamento-panel">
-                  <h2>Alunos e mensalidades</h2>
+                  <h2>Período</h2>
                   <div className="orcamento-grid orcamento-grid--2">
                     <div className="orcamento-field">
                       <span className="orcamento-field__label">Mês inicial</span>
@@ -675,59 +763,13 @@ export default function OrcamentoPilatesPage() {
                         </select>
                       </div>
                     </div>
-                    <CampoNumero
-                      id="alunos-iniciais"
-                      label="Alunos atuais (início)"
-                      value={params.alunosIniciais}
-                      onChange={(v) => setCampo('alunosIniciais', v)}
-                    />
-                    <CampoNumero
-                      id="novos-por-mes"
-                      label="Alunos novos por mês"
-                      value={params.novosPorMes}
-                      onChange={(v) => setCampo('novosPorMes', v)}
-                    />
-                    <CampoNumero
-                      id="mensalidade-atuais"
-                      label="Mensalidade — atuais"
-                      value={params.mensalidadeAtuais}
-                      onChange={(v) => setCampo('mensalidadeAtuais', v)}
-                      step={10}
-                      prefix="R$"
-                    />
-                    <CampoNumero
-                      id="mensalidade-novos"
-                      label="Mensalidade — novos"
-                      value={params.mensalidadeNovos}
-                      onChange={(v) => setCampo('mensalidadeNovos', v)}
-                      step={10}
-                      prefix="R$"
-                    />
                   </div>
                 </section>
 
-                <section className="orcamento-panel">
-                  <h2>Saída de alunos</h2>
-                  <p className="orcamento-panel__lead">
-                    Quantidade que cancela a cada mês em cada grupo. Os novos vão acumulando mês a mês.
-                  </p>
-                  <div className="orcamento-grid orcamento-grid--2">
-                    <CampoNumero
-                      id="saida-atuais"
-                      label="Saída — alunos atuais"
-                      value={params.saidaAtuais}
-                      onChange={(v) => setCampo('saidaAtuais', v)}
-                      step={1}
-                    />
-                    <CampoNumero
-                      id="saida-novos"
-                      label="Saída — alunos novos"
-                      value={params.saidaNovos}
-                      onChange={(v) => setCampo('saidaNovos', v)}
-                      step={1}
-                    />
-                  </div>
-                </section>
+                <ListaGruposAlunos
+                  grupos={params.gruposAlunos}
+                  onChange={(gruposAlunos) => setCampo('gruposAlunos', gruposAlunos)}
+                />
               </>
             ) : null}
 
@@ -881,13 +923,7 @@ export default function OrcamentoPilatesPage() {
                   }
                 >
                   <td>{m.rotulo}</td>
-                  <td>
-                    {m.alunosTotal.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
-                    <span className="orcamento-table__sub">
-                      {m.alunosAtuais.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} atuais ·{' '}
-                      {m.alunosNovos.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} novos
-                    </span>
-                  </td>
+                  <td>{m.alunosTotal.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</td>
                   <td>{formatCurrency(m.receita)}</td>
                   <td>{formatCurrency(m.custo)}</td>
                   <td className={m.lucro >= 0 ? 'is-positive' : 'is-negative'}>

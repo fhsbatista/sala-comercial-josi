@@ -52,6 +52,59 @@ function validarLinhas(linhas, campo, fields) {
 }
 
 /**
+ * Aceita grupos novos ou migra legado alunosIniciais/mensalidadeAtuais.
+ * @param {Record<string, unknown>} p
+ * @param {Record<string, string>} fields
+ */
+function validarGruposAlunos(p, fields) {
+  if (Array.isArray(p.gruposAlunos)) {
+    if (p.gruposAlunos.length > MAX_LINHAS) {
+      fields['parametros.gruposAlunos'] = `No máximo ${MAX_LINHAS} grupos`
+      return null
+    }
+
+    const grupos = p.gruposAlunos.map((item, index) => {
+      if (!item || typeof item !== 'object') {
+        fields[`parametros.gruposAlunos[${index}]`] = 'Item inválido'
+        return null
+      }
+      const raw = /** @type {{ id?: unknown, nome?: unknown, quantidade?: unknown, mensalidade?: unknown }} */ (item)
+      const quantidade = Number(raw.quantidade)
+      const mensalidade = Number(raw.mensalidade)
+      if (!Number.isFinite(quantidade) || quantidade < 0) {
+        fields[`parametros.gruposAlunos[${index}].quantidade`] = 'Quantidade inválida'
+        return null
+      }
+      if (!Number.isFinite(mensalidade) || mensalidade < 0) {
+        fields[`parametros.gruposAlunos[${index}].mensalidade`] = 'Mensalidade inválida'
+        return null
+      }
+      return {
+        id: typeof raw.id === 'string' && raw.id ? raw.id : `grupo-${index}`,
+        nome: typeof raw.nome === 'string' ? raw.nome.slice(0, 120) : '',
+        quantidade,
+        mensalidade,
+      }
+    })
+
+    if (!grupos.every(Boolean)) return null
+    return grupos
+  }
+
+  // Legado: um único grupo a partir de alunosIniciais + mensalidadeAtuais
+  const quantidade = Math.max(0, numeroSeguro(p.alunosIniciais, 0))
+  const mensalidade = Math.max(0, numeroSeguro(p.mensalidadeAtuais, 0))
+  return [
+    {
+      id: 'grupo-migrado-atuais',
+      nome: 'Alunos atuais',
+      quantidade,
+      mensalidade,
+    },
+  ]
+}
+
+/**
  * @param {unknown} body
  * @returns {{ ok: true, data: { nome: string, parametros: object } } | { ok: false, fields: Record<string, string> }}
  */
@@ -73,17 +126,13 @@ export function validateOrcamentoPilatesInput(body) {
   const despesasMensais = validarLinhas(p.despesasMensais, 'parametros.despesasMensais', fields)
   const investimentosIniciais = validarLinhas(p.investimentosIniciais, 'parametros.investimentosIniciais', fields)
   const taxasContabeis = validarLinhas(p.taxasContabeis, 'parametros.taxasContabeis', fields)
+  const gruposAlunos = validarGruposAlunos(p, fields)
   const mesInicial = normalizarMesInicial(p.mesInicial)
 
   if (!mesInicial) fields['parametros.mesInicial'] = 'Use o formato AAAA-MM'
 
   const parametros = {
-    alunosIniciais: Math.max(0, numeroSeguro(p.alunosIniciais, 0)),
-    novosPorMes: Math.max(0, numeroSeguro(p.novosPorMes, 0)),
-    mensalidadeAtuais: Math.max(0, numeroSeguro(p.mensalidadeAtuais, 0)),
-    mensalidadeNovos: Math.max(0, numeroSeguro(p.mensalidadeNovos, 0)),
-    saidaAtuais: Math.max(0, numeroSeguro(p.saidaAtuais, 0)),
-    saidaNovos: Math.max(0, numeroSeguro(p.saidaNovos, 0)),
+    gruposAlunos,
     horizonteMeses: Math.max(3, Math.min(60, Math.round(numeroSeguro(p.horizonteMeses, 24)))),
     mesInicial,
     despesasMensais: despesasMensais?.every(Boolean) ? despesasMensais : null,
@@ -95,9 +144,9 @@ export function validateOrcamentoPilatesInput(body) {
   if (
     !parametros.despesasMensais ||
     !parametros.investimentosIniciais ||
-    !parametros.taxasContabeis
+    !parametros.taxasContabeis ||
+    !parametros.gruposAlunos
   ) {
-    // fields already filled by validarLinhas when invalid
     if (!fields['parametros.despesasMensais'] && !parametros.despesasMensais) {
       fields['parametros.despesasMensais'] = 'Lista inválida'
     }
@@ -106,6 +155,9 @@ export function validateOrcamentoPilatesInput(body) {
     }
     if (!fields['parametros.taxasContabeis'] && !parametros.taxasContabeis) {
       fields['parametros.taxasContabeis'] = 'Lista inválida'
+    }
+    if (!fields['parametros.gruposAlunos'] && !parametros.gruposAlunos) {
+      fields['parametros.gruposAlunos'] = 'Lista inválida'
     }
   }
 

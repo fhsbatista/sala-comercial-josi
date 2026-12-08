@@ -11,13 +11,16 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 /** @typedef {{ id: string, nome: string, valor: number }} LinhaCusto */
 
 /**
+ * @typedef {object} GrupoAlunos
+ * @property {string} id
+ * @property {string} nome
+ * @property {number} quantidade
+ * @property {number} mensalidade
+ */
+
+/**
  * @typedef {object} ParametrosOrcamento
- * @property {number} alunosIniciais
- * @property {number} novosPorMes
- * @property {number} mensalidadeAtuais
- * @property {number} mensalidadeNovos
- * @property {number} saidaAtuais  quantidade mensal que cancela (alunos atuais)
- * @property {number} saidaNovos   quantidade mensal que cancela (alunos novos)
+ * @property {GrupoAlunos[]} gruposAlunos
  * @property {number} horizonteMeses
  * @property {string} mesInicial  YYYY-MM
  * @property {LinhaCusto[]} despesasMensais
@@ -31,8 +34,6 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 365
  * @property {number} mes
  * @property {string} rotulo  ex.: "jan/2026"
  * @property {string} rotuloLongo  ex.: "janeiro de 2026"
- * @property {number} alunosAtuais
- * @property {number} alunosNovos
  * @property {number} alunosTotal
  * @property {number} receita
  * @property {number} custo
@@ -57,6 +58,17 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 
 export function criarIdLinha() {
   return `l-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+}
+
+export function gruposAlunosPadrao() {
+  return [
+    {
+      id: criarIdLinha(),
+      nome: 'Alunos atuais',
+      quantidade: 15,
+      mensalidade: 280,
+    },
+  ]
 }
 
 export function despesasMensaisPadrao() {
@@ -159,12 +171,7 @@ export function rotuloMesLongo(mesInicial, indiceZeroBased) {
 
 export function parametrosPadrao() {
   return {
-    alunosIniciais: 15,
-    novosPorMes: 3,
-    mensalidadeAtuais: 280,
-    mensalidadeNovos: 280,
-    saidaAtuais: 1,
-    saidaNovos: 1,
+    gruposAlunos: gruposAlunosPadrao(),
     horizonteMeses: 24,
     mesInicial: mesAtualYYYYMM(),
     despesasMensais: despesasMensaisPadrao(),
@@ -196,7 +203,59 @@ function normalizarLinhas(linhas) {
 }
 
 /**
- * Mescla o que veio do cookie com os padrões (campos faltando não quebram a tela).
+ * @param {unknown} grupos
+ * @returns {GrupoAlunos[]|null}
+ */
+export function normalizarGruposAlunos(grupos) {
+  if (!Array.isArray(grupos)) return null
+  return grupos
+    .map((item, index) => {
+      if (!item || typeof item !== 'object') return null
+      const raw = /** @type {{ id?: unknown, nome?: unknown, quantidade?: unknown, mensalidade?: unknown }} */ (item)
+      return {
+        id: typeof raw.id === 'string' && raw.id ? raw.id : `grupo-${index}`,
+        nome: typeof raw.nome === 'string' ? raw.nome : '',
+        quantidade: Math.max(0, numeroSeguro(raw.quantidade, 0)),
+        mensalidade: Math.max(0, numeroSeguro(raw.mensalidade, 0)),
+      }
+    })
+    .filter(Boolean)
+}
+
+/**
+ * Converte formato antigo (alunosIniciais + mensalidadeAtuais) em um grupo.
+ * @param {Record<string, unknown>} dados
+ * @returns {GrupoAlunos[]}
+ */
+export function migrarGruposAlunosLegados(dados) {
+  const existentes = normalizarGruposAlunos(dados.gruposAlunos)
+  if (existentes && existentes.length > 0) return existentes
+
+  return [
+    {
+      id: 'grupo-migrado-atuais',
+      nome: 'Alunos atuais',
+      quantidade: Math.max(0, numeroSeguro(dados.alunosIniciais, 0)),
+      mensalidade: Math.max(0, numeroSeguro(dados.mensalidadeAtuais, 0)),
+    },
+  ]
+}
+
+/** @param {GrupoAlunos[]} grupos */
+export function somarQuantidadeAlunos(grupos) {
+  return (grupos ?? []).reduce((acc, g) => acc + (Number(g.quantidade) || 0), 0)
+}
+
+/** @param {GrupoAlunos[]} grupos */
+export function somarReceitaGrupos(grupos) {
+  return (grupos ?? []).reduce(
+    (acc, g) => acc + (Number(g.quantidade) || 0) * (Number(g.mensalidade) || 0),
+    0,
+  )
+}
+
+/**
+ * Mescla o que veio do cookie/banco com os padrões (inclui migração legado).
  * @param {unknown} salvo
  * @returns {ParametrosOrcamento}
  */
@@ -208,14 +267,10 @@ export function mesclarParametrosSalvos(salvo) {
   const despesas = normalizarLinhas(dados.despesasMensais)
   const investimentos = normalizarLinhas(dados.investimentosIniciais)
   const taxas = normalizarLinhas(dados.taxasContabeis)
+  const grupos = migrarGruposAlunosLegados(dados)
 
   return {
-    alunosIniciais: numeroSeguro(dados.alunosIniciais, base.alunosIniciais),
-    novosPorMes: numeroSeguro(dados.novosPorMes, base.novosPorMes),
-    mensalidadeAtuais: numeroSeguro(dados.mensalidadeAtuais, base.mensalidadeAtuais),
-    mensalidadeNovos: numeroSeguro(dados.mensalidadeNovos, base.mensalidadeNovos),
-    saidaAtuais: numeroSeguro(dados.saidaAtuais, base.saidaAtuais),
-    saidaNovos: numeroSeguro(dados.saidaNovos, base.saidaNovos),
+    gruposAlunos: grupos.length > 0 ? grupos : base.gruposAlunos,
     horizonteMeses: Math.round(numeroSeguro(dados.horizonteMeses, base.horizonteMeses)),
     mesInicial: normalizarMesInicial(dados.mesInicial ?? base.mesInicial),
     despesasMensais: despesas ?? base.despesasMensais,
@@ -239,12 +294,7 @@ export function carregarParametrosSalvos() {
 /** @param {ParametrosOrcamento} params */
 export function serializarParametros(params) {
   return {
-    alunosIniciais: params.alunosIniciais,
-    novosPorMes: params.novosPorMes,
-    mensalidadeAtuais: params.mensalidadeAtuais,
-    mensalidadeNovos: params.mensalidadeNovos,
-    saidaAtuais: params.saidaAtuais,
-    saidaNovos: params.saidaNovos,
+    gruposAlunos: params.gruposAlunos,
     horizonteMeses: params.horizonteMeses,
     mesInicial: normalizarMesInicial(params.mesInicial),
     despesasMensais: params.despesasMensais,
@@ -273,17 +323,6 @@ export function somarLinhas(linhas) {
 }
 
 /**
- * Aplica saída por quantidade (não fica negativo).
- * @param {number} quantidade
- * @param {number} saidaQtd
- */
-export function aplicarSaida(quantidade, saidaQtd) {
-  const q = Math.max(0, Number(quantidade) || 0)
-  const saida = Math.max(0, Number(saidaQtd) || 0)
-  return Math.max(0, q - saida)
-}
-
-/**
  * @param {ParametrosOrcamento} params
  * @returns {ResultadoProjecao}
  */
@@ -291,12 +330,9 @@ const LIMITE_BUSCA_RECUPERACAO = 120
 
 export function projetarOrcamento(params) {
   const horizonte = Math.max(1, Math.min(60, Math.round(Number(params.horizonteMeses) || 24)))
-  const alunosIniciais = Math.max(0, Number(params.alunosIniciais) || 0)
-  const mensalidadeAtuais = Math.max(0, Number(params.mensalidadeAtuais) || 0)
-  const mensalidadeNovos = Math.max(0, Number(params.mensalidadeNovos) || 0)
-  const novosPorMes = Math.max(0, Number(params.novosPorMes) || 0)
-  const saidaAtuais = Math.max(0, Number(params.saidaAtuais) || 0)
-  const saidaNovos = Math.max(0, Number(params.saidaNovos) || 0)
+  const grupos = normalizarGruposAlunos(params.gruposAlunos) ?? []
+  const alunosTotal = somarQuantidadeAlunos(grupos)
+  const receitaMensal = somarReceitaGrupos(grupos)
   const custosFixos =
     somarLinhas(params.despesasMensais) + somarLinhas(params.taxasContabeis)
   const impostoReceitaPct = Math.max(0, Math.min(100, Number(params.impostoReceitaPct) || 0))
@@ -307,8 +343,10 @@ export function projetarOrcamento(params) {
       ? Math.max(horizonte, LIMITE_BUSCA_RECUPERACAO)
       : horizonte
 
-  let alunosAtuais = alunosIniciais
-  let alunosNovos = 0
+  const impostoMensal = receitaMensal * (impostoReceitaPct / 100)
+  const custoMensal = custosFixos + impostoMensal
+  const lucroMensal = receitaMensal - custoMensal
+  const alunosExibir = Math.round(alunosTotal * 10) / 10
 
   /** @type {MesProjecao[]} */
   const meses = []
@@ -317,22 +355,7 @@ export function projetarOrcamento(params) {
   let rotuloRecuperacao = null
 
   for (let mes = 1; mes <= limiteBusca; mes += 1) {
-    // 1) Saída do mês em cada grupo (atuais e novos ficam separados)
-    alunosAtuais = aplicarSaida(alunosAtuais, saidaAtuais)
-    alunosNovos = aplicarSaida(alunosNovos, saidaNovos)
-
-    // 2) Entrada de alunos novos neste mês (acumulam no grupo de novos)
-    alunosNovos += novosPorMes
-
-    const aExibir = Math.round(alunosAtuais * 10) / 10
-    const nExibir = Math.round(alunosNovos * 10) / 10
-    const total = aExibir + nExibir
-
-    const receita = alunosAtuais * mensalidadeAtuais + alunosNovos * mensalidadeNovos
-    const imposto = receita * (impostoReceitaPct / 100)
-    const custo = custosFixos + imposto
-    const lucro = receita - custo
-    lucroAcumulado += lucro
+    lucroAcumulado += lucroMensal
 
     let retornoPct = null
     if (investimentoInicial > 0) {
@@ -349,13 +372,11 @@ export function projetarOrcamento(params) {
         mes,
         rotulo: rotuloMesCurto(mesInicial, mes - 1),
         rotuloLongo: rotuloMesLongo(mesInicial, mes - 1),
-        alunosAtuais: aExibir,
-        alunosNovos: nExibir,
-        alunosTotal: Math.round(total * 10) / 10,
-        receita,
-        custo,
-        imposto,
-        lucro,
+        alunosTotal: alunosExibir,
+        receita: receitaMensal,
+        custo: custoMensal,
+        imposto: impostoMensal,
+        lucro: lucroMensal,
         lucroAcumulado,
         retornoPct,
       })

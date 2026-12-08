@@ -238,12 +238,10 @@ describe('API', () => {
 
   it('CRUD /api/orcamentos-pilates saves and loads budget parameters', async () => {
     const parametros = {
-      alunosIniciais: 12,
-      novosPorMes: 2,
-      mensalidadeAtuais: 300,
-      mensalidadeNovos: 320,
-      saidaAtuais: 1,
-      saidaNovos: 0,
+      gruposAlunos: [
+        { id: 'g1', nome: 'Plano A', quantidade: 12, mensalidade: 300 },
+        { id: 'g2', nome: 'Plano B', quantidade: 4, mensalidade: 250 },
+      ],
       horizonteMeses: 18,
       mesInicial: '2026-03',
       despesasMensais: [{ id: 'd1', nome: 'Aluguel', valor: 3500 }],
@@ -261,7 +259,7 @@ describe('API', () => {
       .send({ nome: 'Cenário base', parametros })
     assert.equal(created.status, 201)
     assert.equal(created.body.data.nome, 'Cenário base')
-    assert.equal(created.body.data.parametros.alunosIniciais, 12)
+    assert.equal(created.body.data.parametros.gruposAlunos[0].quantidade, 12)
     assert.equal(created.body.data.parametros.despesasMensais[0].nome, 'Aluguel')
 
     const id = created.body.data.id
@@ -273,17 +271,41 @@ describe('API', () => {
 
     const fetched = await request(app).get(`/api/orcamentos-pilates/${id}`)
     assert.equal(fetched.status, 200)
-    assert.equal(fetched.body.data.parametros.mensalidadeNovos, 320)
+    assert.equal(fetched.body.data.parametros.gruposAlunos[1].mensalidade, 250)
 
     const updated = await request(app)
       .put(`/api/orcamentos-pilates/${id}`)
       .send({
         nome: 'Cenário revisado',
-        parametros: { ...parametros, alunosIniciais: 20 },
+        parametros: {
+          ...parametros,
+          gruposAlunos: [{ id: 'g1', nome: 'Plano A', quantidade: 20, mensalidade: 300 }],
+        },
       })
     assert.equal(updated.status, 200)
     assert.equal(updated.body.data.nome, 'Cenário revisado')
-    assert.equal(updated.body.data.parametros.alunosIniciais, 20)
+    assert.equal(updated.body.data.parametros.gruposAlunos[0].quantidade, 20)
+
+    const fromLegacy = await request(app)
+      .post('/api/orcamentos-pilates')
+      .send({
+        nome: 'Legado migrado',
+        parametros: {
+          alunosIniciais: 15,
+          mensalidadeAtuais: 280,
+          horizonteMeses: 12,
+          mesInicial: '2026-01',
+          despesasMensais: [{ id: 'd1', nome: 'Aluguel', valor: 1000 }],
+          investimentosIniciais: [],
+          taxasContabeis: [],
+          impostoReceitaPct: 0,
+        },
+      })
+    assert.equal(fromLegacy.status, 201)
+    assert.equal(fromLegacy.body.data.parametros.gruposAlunos.length, 1)
+    assert.equal(fromLegacy.body.data.parametros.gruposAlunos[0].quantidade, 15)
+    assert.equal(fromLegacy.body.data.parametros.gruposAlunos[0].mensalidade, 280)
+    assert.equal(fromLegacy.body.data.parametros.alunosIniciais, undefined)
 
     const invalid = await request(app)
       .post('/api/orcamentos-pilates')
